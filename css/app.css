@@ -458,3 +458,28 @@ body.fsm-on{overflow:hidden}
 .rbar #rfs{min-height:44px;padding:0 14px;font-size:15px}
 @media (max-width:760px){.rtools{flex-direction:column;align-items:stretch}.rbar{margin:0;flex-wrap:nowrap}.rbar .modes{flex:1}.rbar .modes button{flex:1;padding:0 8px}.rbar #rfs{flex:none;padding:0 10px}}
 @media (orientation:landscape) and (max-height:520px){body.on-radio .rtools{display:flex;margin-bottom:6px}.rtip{display:none}}
+/* ---------- console istruttore / Guardia Costiera ---------- */
+.cg h2{margin:0 0 4px}.cg h3{margin:18px 0 8px;font-size:17px}
+.cgtop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.cgnote{background:var(--sea2);border-radius:10px;padding:8px 12px;font-size:14px}
+.cgal{display:grid;gap:10px;margin:14px 0}
+.cga{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#c0130c;color:#fff;border-radius:14px;padding:14px 16px;animation:cgblink 1s steps(2) infinite}
+.cga.ok{background:#1d6b3a;animation:none}
+.cga .btn{background:#fff;color:#a00}
+@keyframes cgblink{50%{background:#7a0a06}}
+@media (prefers-reduced-motion:reduce){.cga{animation:none}}
+.cggrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media (max-width:820px){.cggrid{grid-template-columns:1fr}}
+.cgvoice{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.cgvoice select{min-height:44px;font-size:16px}
+.cgptt{width:100%;min-height:72px;margin-top:10px;border:0;border-radius:16px;background:#11161a;color:#fff;font:700 18px var(--fc,inherit);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.cgptt.tx{background:#c0130c}
+.cgrx{font-weight:700;color:#1d6b3a}
+.cgrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cgrow select{min-height:40px;font-size:15px}
+.cgb{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.cglog{list-style:none;padding:0;margin:0;display:grid;gap:6px;max-height:70vh;overflow:auto}
+.cglog li{border-left:4px solid var(--line);padding:6px 10px;font-size:14px;background:var(--bg)}
+.cglog li.distress{border-color:#c0130c;font-weight:700}.cglog li.voice{border-color:#2a7ab0}.cglog li.tx{border-color:#ff7a45}.cglog li.all{border-color:#e0a800}
+.cglog .t{color:var(--mute,#667);margin-right:6px;font-variant-numeric:tabular-nums}
+.lk{border:0;background:none;color:#2a7ab0;font-weight:700;cursor:pointer;padding:4px 6px;min-height:32px}

@@ -540,6 +540,10 @@ function netIn(m) {
     case "posreq": { const [la, lo] = fakePos(net.me().name); net.dsc({ kind:"pos", to:m.from, pos:la + " " + lo }); s.msg = "POS SENT → " + nm; addLog("RX POS REQ " + nm); break; }
     case "pos": SND.ack(); s.msg = `POS ${nm}: ${m.pos} · UT ${s.utc}`; addLog("RX POS " + nm); break;
     case "all": (m.cat === "URGENCY" ? SND.urgency : SND.safety)(); s.prev = s.ch; s.ch = 16; s.menu = null; s.msg = `DSC ${m.cat} ALL SHIPS FROM ${nm} · CH 16`; addLog("RX " + m.cat + " " + nm); break;
+    case "dack":
+      if (m.about === meM && s.alert) { s.alert.acked = true; ev("ack-distress"); SND.dack(); s.msg = "DISTRESS ACK · " + m.from + " " + nm; addLog("RX DISTRESS ACK " + nm); }
+      else { SND.dack(); s.msg = `DISTRESS ACK ${nm} → ${m.aboutName || m.about}`; addLog("RX DISTRESS ACK " + nm); }
+      break;
     case "distress": SND.distress(); s.prev = s.ch; s.ch = 16; s.menu = null; s.msg = `DISTRESS FROM ${nm} ${m.from} · ${m.nature} · ${m.pos} · CH 16`; addLog("RX DISTRESS " + nm); break;
   }
   draw();

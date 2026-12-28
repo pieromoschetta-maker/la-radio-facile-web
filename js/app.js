@@ -13,7 +13,7 @@ const chStats = n => { const qs = D.quiz.filter(q => !n || q.ch === n); const do
 const wrongs = () => D.quiz.filter(q => store.q[q.id]?.last === 0);
 
 /* ---------- testata ---------- */
-const TITLES = { home:"La radio facile", studio:"Studio", schede:"Schede rapide", quiz:"Quiz", esame:"Simulazione d'esame", pratica:"Pratica", quale:"Quale procedura?", scenari:"Scenari d'esame", fonetico:"Alfabeto fonetico", radio:"Radio VHF", ripasso:"Ripasso errori" };
+const TITLES = { istruttore:"Guardia Costiera", home:"La radio facile", studio:"Studio", schede:"Schede rapide", quiz:"Quiz", esame:"Simulazione d'esame", pratica:"Pratica", quale:"Quale procedura?", scenari:"Scenari d'esame", fonetico:"Alfabeto fonetico", radio:"Radio VHF", ripasso:"Ripasso errori" };
 function head(r) {
   const t = r.startsWith("cap-") ? "Capitolo " + r.slice(4) : r.startsWith("proc-") ? "Procedura" : TITLES[r] || "La radio facile";
   $("#ttl").textContent = t;
@@ -462,7 +462,8 @@ function bindOnline() {
       <label class="fl">MMSI (9 cifre)<input id="nmmsi" type="text" inputmode="numeric" maxlength="9" autocomplete="off" value="${esc(cfg.mmsi)}" placeholder="es. 247123456"></label>
       <label class="ck"><input id="nok" type="checkbox" ${cfg.ok ? "checked" : ""}> Ho capito: la mia voce arriva a chi è nella stanza. Non viene salvata sul server. Non dire dati personali.</label>
       ${err ? `<p class="fail small">${esc(err)}</p>` : ""}
-      <button class="btn" id="njoin">Entra nella stanza</button></div>`;
+      <button class="btn" id="njoin">Entra nella stanza</button>
+      <p class="small mute" style="margin-top:12px">Sei l'istruttore? <a href="#istruttore">Apri la console Guardia Costiera</a></p></div>`;
     $("#njoin").onclick = async () => {
       const room = $("#nroom").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ""), name = $("#nname").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ""), mmsi = $("#nmmsi").value.trim();
       if (room.length < 4) return form("Il codice stanza deve avere almeno 4 caratteri.");
@@ -494,12 +495,13 @@ function bindOnline() {
 /* ---------- router ---------- */
 function route() {
   const r = (location.hash || "#home").slice(1) || "home";
-  if (r !== "radio") { document.body.classList.remove("fsm-on"); Radio.stopAudio(); if (window.Online) Online.leave(); }
+  if (r !== "radio") { document.body.classList.remove("fsm-on"); Radio.stopAudio(); if (window.Online && r !== "istruttore") Online.leave(); }
   document.body.classList.toggle("on-radio", r === "radio");
   if (r !== "esame" && Q && Q.exam) { /* esame in corso: lo lasci */ }
   head(r); window.scrollTo(0, 0);
   if (r.startsWith("cap-")) return chapter(+r.slice(4));
   if (r.startsWith("proc-")) return proc(r.slice(5));
+  if (r === "istruttore") return CG.render(main);
   ({ home, studio, schede, quiz: quizHome, esame, ripasso, pratica, quale, scenari, fonetico, radio }[r] || home)();
 }
 addEventListener("hashchange", route);
