@@ -405,8 +405,7 @@ function fonetico() {
 
 /* ---------- RADIO ---------- */
 function radio() {
-  main.innerHTML = `<section class="band rband"><div class="rtools"><p class="rtip">📱↻ Gira il telefono in orizzontale: la radio diventa più grande.</p><button class="btn ghost" id="rfs">⛶ Schermo intero</button></div><div id="rad"></div><div class="rlay2"><div>
-    <div class="seg modes" id="mode"><button data-mode="mis" class="on">Esercizi</button><button data-mode="net">🌐 Online con altri</button></div>
+  main.innerHTML = `<section class="band rband"><div class="rtools"><p class="rtip">📱↻ Gira il telefono in orizzontale: la radio diventa più grande.</p><div class="rbar"><div class="seg modes" id="mode"><button data-mode="mis" class="on">Esercizi</button><button data-mode="net">🌐 Online</button></div><button class="btn ghost" id="rfs">⛶ Schermo intero</button></div></div><div id="rad"></div><div class="rlay2"><div>
     <div id="pnet" hidden></div>
     <div id="pmis"><h2>Missioni</h2><div class="seg" id="ms" style="margin-bottom:12px">${Radio.MISSIONS.map((m, i) => `<button data-mi="${m.id}">${i + 1}${store.radio[m.id] ? " ✓" : ""}</button>`).join("")}<button data-mi="">Libera</button></div>
     <div class="mission" id="mis"></div>
@@ -422,7 +421,7 @@ function radio() {
   bindOnline();
   /* schermo intero: vero fullscreen se il browser lo permette, altrimenti la radio copre tutta la pagina */
   const fs = $("#rfs"), rad = $("#rad");
-  const tools = document.querySelector(".rtools");
+  const tools = document.querySelector(".rbar");
   const fsLabel = () => { const on = !!document.fullscreenElement || rad.classList.contains("fsm"); (on ? rad : tools).appendChild(fs); fs.textContent = on ? "✕ Esci da schermo intero" : "⛶ Schermo intero"; fs.classList.toggle("fsx", on); };
   const exitFs = () => { rad.classList.remove("fsm"); document.body.classList.remove("fsm-on"); fsLabel(); };
   fs.onclick = async () => {
@@ -450,7 +449,7 @@ function bindOnline() {
     document.querySelectorAll("#mode button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
     P.hidden = m !== "net"; M.hidden = m === "net";
     if (m === "mis") { Online.leave(); Radio.start(null); const nx = Radio.MISSIONS.find(x => !store.radio[x.id]); document.querySelector(`#ms [data-mi="${nx ? nx.id : ""}"]`)?.click(); }
-    else form();
+    else { form(); if (matchMedia("(max-width:760px)").matches) setTimeout(() => P.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }
   };
   document.querySelectorAll("#mode button").forEach(b => b.onclick = () => mode(b.dataset.mode));
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));

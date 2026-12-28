@@ -451,3 +451,10 @@ body.fsm-on{overflow:hidden}
 #rfs.fsx{background:#fff;color:#0e1316}
 #rad.fsm,#rad:fullscreen{align-items:safe center}
 #rad.fsm .rset,#rad:fullscreen .rset{padding-top:44px}
+/* barra in alto della radio: Esercizi / Online accanto a Schermo intero */
+.rbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.rbar .modes{margin:0}
+.rbar .modes button{min-height:44px;padding:0 14px;font-size:15px}
+.rbar #rfs{min-height:44px;padding:0 14px;font-size:15px}
+@media (max-width:760px){.rtools{flex-direction:column;align-items:stretch}.rbar{margin:0;flex-wrap:nowrap}.rbar .modes{flex:1}.rbar .modes button{flex:1;padding:0 8px}.rbar #rfs{flex:none;padding:0 10px}}
+@media (orientation:landscape) and (max-height:520px){body.on-radio .rtools{display:flex;margin-bottom:6px}.rtip{display:none}}

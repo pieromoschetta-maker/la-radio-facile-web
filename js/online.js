@@ -47,23 +47,33 @@ const send = payload => ch && ch.send({ type: "broadcast", event: "msg", payload
 
 /* ---- registrazione dal PTT ---- */
 const mime = () => ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+/* il microfono si apre solo mentre si tiene premuto il PTT e si chiude subito dopo:
+   su Android un microfono lasciato aperto mette il telefono in «modalità chiamata» (audio basso, registrazioni vuote) */
+let want = false, pendingStop = null;
+const closeMic = st => { try { st && st.getTracks().forEach(t => t.stop()); } catch (e) {} };
 async function startRec() {
-  stopPlay();
-  try {
-    if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  } catch (e) { Radio.toast("Microfono non disponibile: consenti l'accesso al microfono."); return false; }
-  chunks = []; const m = mime();
-  rec = new MediaRecorder(stream, m ? { mimeType: m, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
-  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  stopPlay(); want = true; pendingStop = null;
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+  catch (e) { want = false; Radio.toast("Microfono non disponibile: consenti l'accesso al microfono (" + e.name + ")."); return false; }
+  if (!want) { closeMic(st); if (pendingStop) Radio.toast("Tieni premuto il microfono mentre parli"); return false; }   // già rilasciato
+  stream = st; chunks = []; const m = mime();
+  try { rec = new MediaRecorder(st, m ? { mimeType: m, audioBitsPerSecond: 32000 } : {}); }
+  catch (e) { closeMic(st); stream = null; Radio.toast("Registrazione non supportata su questo dispositivo."); return false; }
+  const mine = chunks;
+  rec.ondataavailable = e => e.data && e.data.size && mine.push(e.data);
+  rec._st = st; rec._chunks = mine;
   rec.start(250); recT = Date.now();
   rec._cut = setTimeout(() => Radio.pttRelease(), MAX_SEC * 1000);
   return true;
 }
 function stopRec(discard, channel) {
-  if (!rec) return;
-  const r = rec; rec = null; clearTimeout(r._cut);
-  if (discard) { try { r.stop(); } catch (e) {} return; }
+  want = false;
+  if (!rec) { pendingStop = channel; return; }
+  const r = rec; rec = null; stream = null; clearTimeout(r._cut);
+  if (discard) { try { r.stop(); } catch (e) {} closeMic(r._st); return; }
   r.onstop = async () => {
+    closeMic(r._st); const chunks = r._chunks;
     const dur = (Date.now() - recT) / 1000;
     if (dur < 0.4) { Radio.toast("Tieni premuto il microfono mentre parli"); return; }
     const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
