@@ -65,22 +65,44 @@ function stopRec(discard, channel) {
   if (discard) { try { r.stop(); } catch (e) {} return; }
   r.onstop = async () => {
     const dur = (Date.now() - recT) / 1000;
-    if (dur < 0.4) return;                      // tocco troppo breve
+    if (dur < 0.4) { Radio.toast("Tieni premuto il microfono mentre parli"); return; }
     const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
+    if (!blob.size) { Radio.toast("Nessun audio registrato: controlla il permesso del microfono"); return; }
     if (blob.size > MAX_BYTES) { Radio.toast("Messaggio troppo lungo: parla per meno di " + MAX_SEC + " secondi."); return; }
     const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
-    send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 });
+    const res = await send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 });
+    Radio.toast(res === "ok" ? `Voce inviata · ${dur.toFixed(1)} s · CH ${String(channel).padStart(2, "0")}` : "Voce NON inviata (" + res + "): riprova");
   };
-  try { r.stop(); } catch (e) {}
+  try { r.requestData && r.requestData(); } catch (e) {}
+  setTimeout(() => { try { r.stop(); } catch (e) {} }, 120);   // l'ultimo pezzo di voce non viene tagliato
 }
-function play(p, vol, done) {
+/* riproduzione: prima con WebAudio (non bloccata dall'autoplay), poi con <audio> */
+let srcNode = null;
+async function play(p, vol, done) {
   stopPlay();
-  const a = new Audio("data:" + (p.mime || "audio/webm") + ";base64," + p.audio);
+  let finished = false; const end = () => { if (finished) return; finished = true; srcNode = null; playing = null; done && done(); };
+  const bin = Uint8Array.from(atob(p.audio), c => c.charCodeAt(0));
+  const ctx = Radio.audioCtx && Radio.audioCtx();
+  if (ctx) {
+    try {
+      const buf = await ctx.decodeAudioData(bin.buffer.slice(0));
+      const src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = buf; g.gain.value = Math.max(0.05, Math.min(1.5, vol * 1.5));
+      src.connect(g); g.connect(ctx.destination); src.onended = end; src.start(); srcNode = src; playing = src; return;
+    } catch (e) { /* formato non decodificabile qui: provo con <audio> */ }
+  }
+  const a = new Audio(URL.createObjectURL(new Blob([bin], { type: p.mime || "audio/webm" })));
   a.volume = Math.max(0.05, Math.min(1, vol));
-  a.onended = a.onerror = () => { if (playing === a) playing = null; done && done(); };
-  playing = a; a.play().catch(() => { playing = null; done && done(); });
+  a.onended = end;
+  a.onerror = () => { Radio.toast("Voce ricevuta ma questo dispositivo non riesce a riprodurla (" + (p.mime || "?") + ")"); end(); };
+  playing = a;
+  a.play().catch(err => { Radio.toast("Voce ricevuta: tocca un tasto della radio e riprova (" + err.name + ")"); end(); });
 }
-function stopPlay() { if (playing) { try { playing.pause(); } catch (e) {} playing = null; } }
+function stopPlay() {
+  if (srcNode) { try { srcNode.stop(); } catch (e) {} srcNode = null; }
+  if (playing && playing.pause) { try { playing.pause(); } catch (e) {} }
+  playing = null;
+}
 
 const api = {
   me: () => me, peers: () => peers, startRec, stopRec, play, stopPlay, isPlaying: () => !!playing,

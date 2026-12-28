@@ -507,7 +507,8 @@ function mount(root, missionBox, done) {
   });
   ["pointerup","pointerleave","pointercancel"].forEach(x => bd.addEventListener(x, stop));
   const p = el.querySelector(".ptt");
-  p.addEventListener("pointerdown", e => { e.preventDefault(); ptt(true); });
+  p.addEventListener("pointerdown", e => { e.preventDefault(); try { p.setPointerCapture(e.pointerId); } catch (x) {} ptt(true); });
+  p.addEventListener("contextmenu", e => e.preventDefault());
   ["pointerup","pointercancel"].forEach(x => p.addEventListener(x, () => s.tx && ptt(false)));
   p.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); ptt(true); } });
   p.addEventListener("keyup", e => { if ((e.key === " " || e.key === "Enter") && s.tx) ptt(false); });
@@ -546,5 +547,6 @@ function netIn(m) {
 function setNet(n) { net = n; if (n) { const wasOn = s && s.on; mission = null; fresh(); if (wasOn) { s.on = true; s.msg = "MMSI " + n.me().mmsi + " · " + n.me().name; } if (mel) mel.innerHTML = ""; s.myName = n.me().name; s.myMmsi = n.me().mmsi; } draw(); }
 function pttRelease() { if (s && s.tx) ptt(false); }
 
-return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, toast };
+const audioCtx = () => { audio(); return ctx; };
+return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, toast, audioCtx };
 })();
