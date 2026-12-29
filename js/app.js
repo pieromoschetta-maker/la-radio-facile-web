@@ -173,8 +173,7 @@ function home() {
   <section class="zone zradio" aria-labelledby="zr"><div class="zhead"><span class="zico">${ico("radio")}</span><h2 id="zr">Radio</h2><span class="zsub">simulatore VHF-DSC</span></div>
     <a class="rplay" href="#radio"><span class="rart">${RADIO_ART}</span><span><b>▶ Accendi la radio</b><span>${mDone ? `${mDone} di ${mTot} missioni completate` : `${mTot} missioni come all'esame pratico`}</span></span></a>
     ${nextM.length ? `<h3>Prossime missioni</h3><ol class="mlist">${nextM.map(m => `<li><a href="#radio" data-goto="${m.id}"><b>${m.t}</b><span>${m.d}</span></a></li>`).join("")}</ol>` : `<p class="rdone">Tutte le missioni completate. Ora prova la radio online.</p>`}
-    <div class="rmodes"><a href="#radio" data-net="1"><b>🌐 Online</b><span>Parla con un'altra radio, in una stanza con il codice</span></a>
-      <a href="#istruttore"><b>🛟 Istruttore</b><span>Console Guardia Costiera per il corso</span></a></div>
+    <div class="rmodes"><a href="#radio" data-net="1"><b>🌐 Online</b><span>Parla con un'altra radio, in una stanza con il codice</span></a></div>
   </section>
 
   <a class="bookfoot2" href="${BOOK_URL}" target="_blank" rel="noopener"><img src="${IMG("copertina")}" alt="" loading="lazy"><span>Questa app accompagna il libro <b>«La radio facile»</b> di Piero Moschetta · Vedi su Amazon ›</span></a>`;
@@ -502,8 +501,7 @@ function bindOnline() {
       <label class="fl">MMSI (9 cifre)<input id="nmmsi" type="text" inputmode="numeric" maxlength="9" autocomplete="off" value="${esc(cfg.mmsi)}" placeholder="es. 247123456"></label>
       <label class="ck"><input id="nok" type="checkbox" ${cfg.ok ? "checked" : ""}> Ho capito: la mia voce arriva a chi è nella stanza. Non viene salvata sul server. Non dire dati personali.</label>
       ${err ? `<p class="fail small">${esc(err)}</p>` : ""}
-      <button class="btn" id="njoin">Entra nella stanza</button>
-      <p class="small mute" style="margin-top:12px">Sei l'istruttore? <a href="#istruttore">Apri la console Guardia Costiera</a></p></div>`;
+      <button class="btn" id="njoin">Entra nella stanza</button></div>`;
     $("#njoin").onclick = async () => {
       const room = $("#nroom").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ""), name = $("#nname").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ""), mmsi = $("#nmmsi").value.trim();
       if (room.length < 4) return form("Il codice stanza deve avere almeno 4 caratteri.");
