@@ -146,7 +146,7 @@ function home() {
     <a class="door dradio" href="#radio"><span class="dart">${RADIO_ART}</span><span class="dk">Il simulatore</span><b>RADIO</b>
       <span class="dp">Usa una vera radio VHF-DSC: missioni, Mayday e chiamate online</span>
       <span class="dbar"><i style="width:${Math.round(mDone / mTot * 100)}%"></i></span><span class="dmeta">${mDone} di ${mTot} missioni</span>
-      <span class="dgo">▶ Gioca</span></a>
+      <span class="dgo">▶ Inizia</span></a>
   </div>
 
   <section class="zone zstudy" aria-labelledby="zs"><div class="zhead"><span class="zico">${ico("studio")}</span><h2 id="zs">Studia</h2></div>
@@ -168,6 +168,8 @@ function home() {
       ${ptile("#quale", "gerarchia", "Quale procedura?", "20 situazioni: Mayday, Pan Pan o Sécurité?")}
       ${ptile("#schede", "a-bordo", "Schede rapide", "Le procedure in sintesi da tenere a bordo")}
     </div>
+    <div class="bookbox"><a class="bbc" href="${BOOK_URL}" target="_blank" rel="noopener" aria-label="Il libro La radio facile su Amazon"><img src="${IMG("copertina")}" alt="Copertina del libro La radio facile" loading="lazy"></a>
+      <div><span class="kick">Il libro dell'app</span><h3>«La radio facile»</h3><p>Il manuale completo per l'esame SRC di Piero Moschetta: procedure passo per passo, esempi in inglese radio ed esercizi.</p>${amz("Vedi su Amazon")}</div></div>
   </section>
 
   <section class="zone zradio" aria-labelledby="zr"><div class="zhead"><span class="zico">${ico("radio")}</span><h2 id="zr">Radio</h2><span class="zsub">simulatore VHF-DSC</span></div>
@@ -176,7 +178,7 @@ function home() {
     <div class="rmodes"><a href="#radio" data-net="1"><b>🌐 Online</b><span>Parla con un'altra radio, in una stanza con il codice</span></a></div>
   </section>
 
-  <a class="bookfoot2" href="${BOOK_URL}" target="_blank" rel="noopener"><img src="${IMG("copertina")}" alt="" loading="lazy"><span>Questa app accompagna il libro <b>«La radio facile»</b> di Piero Moschetta · Vedi su Amazon ›</span></a>`;
+`;
   main.querySelectorAll("[data-goto]").forEach(a => a.onclick = () => { sessionStorage.setItem("src-goto", a.dataset.goto); });
   main.querySelectorAll("[data-net]").forEach(a => a.onclick = () => { sessionStorage.setItem("src-goto", "net"); });
 }

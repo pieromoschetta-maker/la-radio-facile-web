@@ -560,3 +560,7 @@ body.on-radio nav.tabs{background:#0b0f12;border-top-color:#ffffff1a}
 .bookfoot2 img{width:42px;height:auto;border-radius:3px;flex:none;box-shadow:0 2px 6px #0003}
 .bookfoot2 b{color:var(--ink)}
 .rmodes{grid-template-columns:1fr}
+.bookbox{display:flex;gap:16px;align-items:center;margin-top:18px;padding:16px;border-radius:18px;background:var(--card,#fff);box-shadow:var(--shadow);border:1px solid var(--line)}
+.bookbox .bbc{flex:none}.bookbox img{width:96px;height:auto;border-radius:4px;display:block;box-shadow:0 6px 16px #0004}
+.bookbox h3{margin:2px 0 4px;font:700 24px var(--fc)}.bookbox p{margin:0 0 10px;font-size:15px}
+@media (max-width:420px){.bookbox img{width:78px}.bookbox{gap:12px;padding:12px}}
