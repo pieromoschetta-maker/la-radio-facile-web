@@ -13,7 +13,7 @@ const chStats = n => { const qs = D.quiz.filter(q => !n || q.ch === n); const do
 const wrongs = () => D.quiz.filter(q => store.q[q.id]?.last === 0);
 
 /* ---------- testata ---------- */
-const TITLES = { istruttore:"Guardia Costiera", home:"La radio facile", studio:"Studio", schede:"Schede rapide", quiz:"Quiz", esame:"Simulazione d'esame", pratica:"Pratica", quale:"Quale procedura?", scenari:"Scenari d'esame", fonetico:"Alfabeto fonetico", radio:"Radio VHF", ripasso:"Ripasso errori" };
+const TITLES = { radio:"RADIO · simulatore", istruttore:"Guardia Costiera", home:"La radio facile", studio:"Studio", schede:"Schede rapide", quiz:"Quiz", esame:"Simulazione d'esame", pratica:"Pratica", quale:"Quale procedura?", scenari:"Scenari d'esame", fonetico:"Alfabeto fonetico", ripasso:"Ripasso errori" };
 function head(r) {
   const t = r.startsWith("cap-") ? "Capitolo " + r.slice(4) : r.startsWith("proc-") ? "Procedura" : TITLES[r] || "La radio facile";
   $("#ttl").textContent = t;
@@ -107,40 +107,79 @@ const ICO = {
   quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><circle cx="12" cy="17.5" r=".6" fill="currentColor"/>',
   esame: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
   radio: '<rect x="4" y="8" width="16" height="13" rx="2"/><path d="M8 8l8-5M8 13h5M8 16h3"/><circle cx="16" cy="15" r="2"/>',
+  studio: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/><path d="M8 7h7M8 11h5"/>',
+  prat: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   fon: '<path d="M4 18 8 6l4 12M5.5 14h5M14 6h4a3 3 0 0 1 0 6h-4zm0 6h4.5a3 3 0 0 1 0 6H14z"/>'
 };
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
 
 /* ---------- HOME ---------- */
+/* disegno della radio per la «porta» del simulatore */
+const RADIO_ART = `<svg viewBox="0 0 320 200" role="img" aria-label="Radio VHF DSC del simulatore">
+  <defs><linearGradient id="rb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4248"/><stop offset="1" stop-color="#1c2125"/></linearGradient>
+  <linearGradient id="lc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9d98a"/><stop offset="1" stop-color="#8fb860"/></linearGradient></defs>
+  <rect x="8" y="22" width="248" height="150" rx="18" fill="url(#rb)"/>
+  <rect x="24" y="38" width="128" height="70" rx="8" fill="url(#lc)"/>
+  <text x="40" y="96" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="56" fill="#1d2a12">16</text>
+  <text x="104" y="60" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="13" fill="#1d2a12">DSC</text>
+  <text x="104" y="76" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="13" fill="#1d2a12">HI</text>
+  ${[0,1,2].map(i => `<rect x="${166 + i * 28}" y="40" width="22" height="18" rx="4" fill="#4a5258"/>`).join("")}
+  <rect x="166" y="66" width="78" height="18" rx="4" fill="#4a5258"/><rect x="190" y="90" width="30" height="18" rx="4" fill="#ff7a45"/>
+  <rect x="166" y="90" width="20" height="18" rx="4" fill="#4a5258"/><rect x="224" y="90" width="20" height="18" rx="4" fill="#4a5258"/>
+  <rect x="24" y="122" width="220" height="34" rx="8" fill="#d7261e"/><text x="134" y="145" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="16" fill="#fff" letter-spacing="2">DISTRESS</text>
+  <path d="M256 120c28 0 28 30 40 30" fill="none" stroke="#11161a" stroke-width="4"/>
+  <rect x="270" y="132" width="44" height="62" rx="16" fill="#1c2125"/><circle cx="292" cy="152" r="9" fill="#2b3136"/>
+  <g fill="none" stroke="#ffb08f" stroke-width="3" stroke-linecap="round" opacity=".9"><path d="M276 40a26 26 0 0 1 0 36"/><path d="M290 30a42 42 0 0 1 0 56"/></g></svg>`;
+
 function home() {
   const st = chStats(), w = wrongs().length, last = store.exams.at(-1);
   const lc = store.lastCh || 1, c = D.chapters.find(x => x.n === lc), cr = chRead(lc);
   const totR = D.chapters.reduce((a, x) => a + chRead(x.n).r, 0), totT = D.chapters.reduce((a, x) => a + D.study[x.n].length, 0);
-  main.innerHTML = `<div class="hero3"><div class="hin">
-    <img class="scena" src="${IMG("scena")}" alt="Una barca a vela di notte trasmette via radio, con il sole che sorge sul mare">
-    <div class="hcap"><span class="kick">L'app del libro «La radio facile»</span><h1>Preparati all'esame SRC</h1>
-    <p>Studia con le illustrazioni del manuale, allenati con i quiz e prova la radio VHF-DSC con le tue mani.</p>
-    <div class="row"><a class="btn" href="#cap-${lc}">${store.lastCh ? "Continua a studiare" : "Inizia a studiare"}</a>${amz("Il libro su Amazon", "light")}</div></div></div></div>
-  <div class="statrow">
-    <div>${ring(Math.round(totR / totT * 100), "Schede lette", "var(--sea-l)")}<b>Schede lette</b><span>${totR} di ${totT}</span></div>
-    <div>${ring(st.pct, "Domande giuste", "var(--ok)")}<b>Quiz</b><span>${st.done} giuste</span></div>
-    <div>${ring(last ? last.pct : 0, "Ultima simulazione", "var(--or)")}<b>Simulazione</b><span>${last ? (last.pct >= 75 ? "superata" : "da rifare") : "non ancora"}</span></div>
+  const mDone = Radio.MISSIONS.filter(m => store.radio[m.id]).length, mTot = Radio.MISSIONS.length;
+  const nextM = Radio.MISSIONS.filter(m => !store.radio[m.id]).slice(0, 3);
+  main.innerHTML = `<div class="hello"><h1>Esame SRC</h1><p>Scegli cosa fare oggi.</p></div>
+  <div class="doors">
+    <a class="door dstudy" href="#studio"><span class="dimg"><img src="${IMG("scena")}" alt="" loading="lazy"></span><span class="dk">Lo studio</span><b>STUDIA</b>
+      <span class="dp">Capitoli illustrati, quiz e simulazione d'esame</span>
+      <span class="dbar"><i style="width:${Math.round(totR / totT * 100)}%"></i></span><span class="dmeta">${totR} di ${totT} schede · ${st.pct}% quiz</span>
+      <span class="dgo">${store.lastCh ? "Continua" : "Inizia"} ›</span></a>
+    <a class="door dradio" href="#radio"><span class="dart">${RADIO_ART}</span><span class="dk">Il simulatore</span><b>RADIO</b>
+      <span class="dp">Usa una vera radio VHF-DSC: missioni, Mayday e chiamate online</span>
+      <span class="dbar"><i style="width:${Math.round(mDone / mTot * 100)}%"></i></span><span class="dmeta">${mDone} di ${mTot} missioni</span>
+      <span class="dgo">▶ Gioca</span></a>
   </div>
-  <a class="cont" href="#cap-${lc}"><span class="cthumb">${chCover(lc, "xMaxYMid slice")}</span><div><span class="kick">${store.lastCh ? "Riprendi da qui" : "Inizia da qui"} · Capitolo ${lc}</span><h3>${c.t}</h3>
-    <div class="bar"><i style="width:${cr.pct}%;background:var(--or)"></i></div><span class="small mute">${cr.r} di ${cr.t} schede</span></div><span class="go" aria-hidden="true">›</span></a>
-  <div class="quick">
-    <a href="#quiz"><i>${ico("quiz")}</i>Quiz</a><a href="#esame"><i>${ico("esame")}</i>Esame</a>
-    <a href="#radio"><i>${ico("radio")}</i>Radio</a><a href="#fonetico"><i>${ico("fon")}</i>Fonetico</a></div>
-  ${w ? `<a class="alert" href="#ripasso"><b>${w}</b> ${w === 1 ? "domanda sbagliata" : "domande sbagliate"} da ripassare ›</a>` : ""}
-  <section class="band"><div class="hrow"><h2>Gli 8 capitoli</h2><a href="#studio" class="small">Vedi tutti</a></div>
-    <div class="carousel">${D.chapters.map(x => chCard(x)).join("")}</div></section>
-  <section class="band" style="padding-top:0"><h2>Allenati</h2><div class="ptiles">
-    ${ptile("#pratica", "distress-seq", "Procedure", "Metti in ordine Mayday, Pan Pan, Sécurité e Relay")}
-    ${ptile("#quale", "gerarchia", "Quale procedura?", "20 situazioni: Mayday, Pan Pan o Sécurité?")}
-    ${ptile("#radio", "setup", "Radio VHF simulata", Radio.MISSIONS.length + " missioni come all'esame pratico")}
-    ${ptile("#schede", "a-bordo", "Schede rapide", "Le procedure in sintesi da tenere a bordo")}
-  </div></section>
-  <div class="book"><a class="bookc" href="${BOOK_URL}" target="_blank" rel="noopener" aria-label="Il libro La radio facile su Amazon"><img src="${IMG("copertina")}" alt="Copertina del libro La radio facile di Piero Moschetta" loading="lazy"></a><div class="bt"><span class="kick">Il manuale completo</span><h3>«La radio facile»</h3><p>Tutte le procedure spiegate passo per passo, con esempi in inglese radio, scenari d'esame ed esercizi. Da tenere a bordo.</p>${amz("Acquista su Amazon")}</div></div></div>`;
+
+  <section class="zone zstudy" aria-labelledby="zs"><div class="zhead"><span class="zico">${ico("studio")}</span><h2 id="zs">Studia</h2></div>
+    <a class="cont" href="#cap-${lc}"><span class="cthumb">${chCover(lc, "xMaxYMid slice")}</span><div><span class="kick">${store.lastCh ? "Riprendi da qui" : "Inizia da qui"} · Capitolo ${lc}</span><h3>${c.t}</h3>
+      <div class="bar"><i style="width:${cr.pct}%;background:var(--or)"></i></div><span class="small mute">${cr.r} di ${cr.t} schede</span></div><span class="go" aria-hidden="true">›</span></a>
+    <div class="statrow">
+      <div>${ring(Math.round(totR / totT * 100), "Schede lette", "var(--sea-l)")}<b>Schede</b><span>${totR} di ${totT}</span></div>
+      <div>${ring(st.pct, "Domande giuste", "var(--ok)")}<b>Quiz</b><span>${st.done} giuste</span></div>
+      <div>${ring(last ? last.pct : 0, "Ultima simulazione", "var(--or)")}<b>Esame</b><span>${last ? (last.pct >= 75 ? "superato" : "da rifare") : "non ancora"}</span></div>
+    </div>
+    <div class="quick">
+      <a href="#quiz"><i>${ico("quiz")}</i>Quiz</a><a href="#esame"><i>${ico("esame")}</i>Esame</a>
+      <a href="#pratica"><i>${ico("prat")}</i>Procedure</a><a href="#fonetico"><i>${ico("fon")}</i>Fonetico</a></div>
+    ${w ? `<a class="alert" href="#ripasso"><b>${w}</b> ${w === 1 ? "domanda sbagliata" : "domande sbagliate"} da ripassare ›</a>` : ""}
+    <div class="hrow"><h3>Gli 8 capitoli</h3><a href="#studio" class="small">Vedi tutti</a></div>
+    <div class="carousel">${D.chapters.map(x => chCard(x)).join("")}</div>
+    <div class="ptiles">
+      ${ptile("#pratica", "distress-seq", "Procedure", "Metti in ordine Mayday, Pan Pan, Sécurité e Relay")}
+      ${ptile("#quale", "gerarchia", "Quale procedura?", "20 situazioni: Mayday, Pan Pan o Sécurité?")}
+      ${ptile("#schede", "a-bordo", "Schede rapide", "Le procedure in sintesi da tenere a bordo")}
+    </div>
+  </section>
+
+  <section class="zone zradio" aria-labelledby="zr"><div class="zhead"><span class="zico">${ico("radio")}</span><h2 id="zr">Radio</h2><span class="zsub">simulatore VHF-DSC</span></div>
+    <a class="rplay" href="#radio"><span class="rart">${RADIO_ART}</span><span><b>▶ Accendi la radio</b><span>${mDone ? `${mDone} di ${mTot} missioni completate` : `${mTot} missioni come all'esame pratico`}</span></span></a>
+    ${nextM.length ? `<h3>Prossime missioni</h3><ol class="mlist">${nextM.map(m => `<li><a href="#radio" data-goto="${m.id}"><b>${m.t}</b><span>${m.d}</span></a></li>`).join("")}</ol>` : `<p class="rdone">Tutte le missioni completate. Ora prova la radio online.</p>`}
+    <div class="rmodes"><a href="#radio" data-net="1"><b>🌐 Online</b><span>Parla con un'altra radio, in una stanza con il codice</span></a>
+      <a href="#istruttore"><b>🛟 Istruttore</b><span>Console Guardia Costiera per il corso</span></a></div>
+  </section>
+
+  <a class="bookfoot2" href="${BOOK_URL}" target="_blank" rel="noopener"><img src="${IMG("copertina")}" alt="" loading="lazy"><span>Questa app accompagna il libro <b>«La radio facile»</b> di Piero Moschetta · Vedi su Amazon ›</span></a>`;
+  main.querySelectorAll("[data-goto]").forEach(a => a.onclick = () => { sessionStorage.setItem("src-goto", a.dataset.goto); });
+  main.querySelectorAll("[data-net]").forEach(a => a.onclick = () => { sessionStorage.setItem("src-goto", "net"); });
 }
 const chCard = x => { const r = chRead(x.n), q = chStats(x.n); return `<a class="ccard" href="#cap-${x.n}"><div class="cimg">${chCover(x.n)}${r.r === r.t ? '<span class="done" aria-label="Capitolo letto">✓</span>' : ""}</div>
   <div class="cb"><h3>${x.t}</h3><p>${x.s}</p><div class="mini"><span>📖 ${r.r}/${r.t}</span><span>✔ ${q.pct}% quiz</span></div><div class="bar"><i style="width:${r.pct}%;background:var(--or)"></i></div></div></a>`; };
@@ -149,7 +188,6 @@ const ptile = (h, im, t, p) => `<a class="ptile" href="${h}"><img src="${IMG(im)
 /* ---------- STUDIO ---------- */
 function studio() {
   main.innerHTML = `<section class="band"><h2>I capitoli</h2><p class="mute">Ogni capitolo è fatto di schede brevi con un disegno. Segna «Ho capito» quando hai finito una scheda.</p>
-    <div class="bookline"><img src="${IMG("copertina")}" alt="" loading="lazy"><p>Studi meglio con il manuale in mano: <b>«La radio facile»</b>.</p>${amz("Su Amazon")}</div>
     <div class="cgrid">${D.chapters.map(x => chCard(x)).join("")}
     <a class="ccard" href="#schede"><div class="cimg">${chCover(9)}</div><div class="cb"><h3>Schede rapide e glossario</h3><p>Le procedure in sintesi, i canali e le parole inglesi da sapere.</p></div></a></div></section>`;
 }
@@ -175,7 +213,7 @@ function chapter(n) {
     <nav class="toc" aria-label="Schede del capitolo">${D.study[n].map((b, i) => `<a href="#cap-${n}" data-s="${i}" class="${store.seen[seenKey(n, i)] ? "ok" : ""}">${i + 1}. ${b.h.replace(/:.*/, "")}</a>`).join("")}</nav>
     <section class="band" style="padding-top:8px">${blocks}
     <div class="endch"><h3>Fine del capitolo ${n}</h3><p class="mute">Verifica subito cosa ricordi.</p><div class="row"><a class="btn" href="#quiz" id="qch">Quiz sul capitolo</a>${nx ? `<a class="btn ghost" href="#cap-${n + 1}">Capitolo ${n + 1}: ${nx.t} ›</a>` : ""}</div></div>
-    <div class="bookline"><img src="${IMG("copertina")}" alt="" loading="lazy"><p>Vuoi gli esempi completi e gli esercizi di questo capitolo? Sono nel libro <b>«La radio facile»</b>.</p>${amz("Vedi su Amazon")}</div></section>`;
+    <p class="bookfoot">Esempi completi ed esercizi di questo capitolo: libro <a href="${BOOK_URL}" target="_blank" rel="noopener">«La radio facile»</a>.</p></section>`;
   $("#qch").onclick = e => { e.preventDefault(); startQuiz(D.quiz.filter(q => q.ch === n), "Capitolo " + n); };
   document.querySelectorAll(".toc a").forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById("s" + a.dataset.s).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); });
   document.querySelectorAll(".got").forEach(b => b.onclick = () => {
@@ -437,7 +475,9 @@ function radio() {
   Radio.mount($("#rad"), $("#mis"), id => { store.radio[id] = 1; save(); const b = document.querySelector(`#ms [data-mi="${id}"]`); if (b && !b.textContent.includes("✓")) b.textContent += " ✓"; });
   document.querySelectorAll("#ms button").forEach(b => b.onclick = () => sel(b.dataset.mi));
   const next = Radio.MISSIONS.find(m => !store.radio[m.id]);
-  sel(next ? next.id : "");
+  const go = sessionStorage.getItem("src-goto"); sessionStorage.removeItem("src-goto");
+  if (go === "net") { sel(""); document.querySelector('#mode [data-mode="net"]').click(); }
+  else sel(go && Radio.MISSIONS.some(m => m.id === go) ? go : next ? next.id : "");
 }
 
 /* ---------- RADIO ONLINE ---------- */
