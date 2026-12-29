@@ -546,5 +546,13 @@ addEventListener("hashchange", route);
 $("#back").onclick = () => history.length > 1 ? history.back() : (location.hash = "#home");
 route();
 
-if ("serviceWorker" in navigator && location.protocol === "https:" && !window.Capacitor) { try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {} }
+if ("serviceWorker" in navigator && location.protocol === "https:" && !window.Capacitor) {
+  try {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
+    /* quando arriva una versione nuova, la pagina si ricarica da sola una volta */
+    let done = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !done && !document.querySelector(".ptt.tx, .cgptt.tx")) { done = true; location.reload(); } });
+  } catch (e) {}
+}
 }
