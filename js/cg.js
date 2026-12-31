@@ -50,7 +50,7 @@ function netIn(m) {
     case "all": add({ k: "all", from, to: "TUTTI", txt: `${m.cat} a tutte le navi · CH 16` }); SND.all(); break;
     case "posreq": add({ k: "dsc", from, to, txt: "richiesta posizione" }); break;
     case "pos": add({ k: "dsc", from, to, txt: "posizione " + m.pos }); if (m.to === Online.api.me().mmsi) SND.ack(); break;
-    case "dack": add({ k: "dsc", from, to: "TUTTI", txt: "DISTRESS ACK per " + (m.aboutName || m.about) }); break;
+    case "dack": add({ k: "dsc", from, to: "ALL", txt: "DISTRESS ACK FOR " + (m.aboutName || m.about) }); break;
     default: return;
   }
   draw();
@@ -67,11 +67,11 @@ const dsc = o => Online.api.dsc(o);
 function ackDistress(i) {
   const a = st.alerts[i]; if (!a) return; a.acked = true;
   dsc({ kind: "dack", about: a.from, aboutName: a.name }); SND.ack();
-  add({ k: "tx", from: "TE", txt: `DISTRESS ACK → ${a.name}. Ora rispondi a voce sul 16: «${a.name} ×3, this is ${cfg.name} ×3, received Mayday».` }); draw();
+  add({ k: "tx", from: "TE", txt: `DISTRESS ACK → ${a.name}. ${T("Ora rispondi a voce sul 16","Now reply by voice on 16")}: «${a.name} ×3, this is ${cfg.name} ×3, received Mayday».` }); draw();
 }
 function call(mmsi, cat, wch) { dsc({ kind: "ind", to: mmsi, cat, wch }); SND.call(); add({ k: "tx", from: "TE", to: nameOf(mmsi), txt: `chiamata individuale ${cat} · lavoro CH ${pad(wch)}` }); draw(); }
 function posreq(mmsi) { dsc({ kind: "posreq", to: mmsi }); add({ k: "tx", from: "TE", to: nameOf(mmsi), txt: "richiesta posizione" }); draw(); }
-function allShips(cat) { dsc({ kind: "all", cat }); SND.all(); add({ k: "tx", from: "TE", to: "TUTTI", txt: `${cat} a tutte le navi · poi messaggio a voce sul 16` }); draw(); }
+function allShips(cat) { dsc({ kind: "all", cat }); SND.all(); add({ k: "tx", from: "TE", to: "ALL", txt: `${cat} ALL SHIPS · ${T("poi messaggio a voce sul 16","then the voice message on 16")}` }); draw(); }
 function ack(to, wch) { dsc({ kind: "ack", to, wch }); SND.ack(); add({ k: "tx", from: "TE", to: nameOf(to), txt: `ACK · CH ${pad(wch)}` }); st.ch = wch; draw(); }
 
 /* ---- PTT ---- */
@@ -81,25 +81,25 @@ function pttUp() { if (!st || !st.tx) return; st.tx = false; Online.api.stopRec(
 /* ---- schermate ---- */
 function form(err = "") {
   root.innerHTML = `<section class="band cg"><div class="mission">
-    <h2>Console istruttore · Guardia Costiera</h2>
-    <p class="small">Entra nella stanza dei tuoi allievi. Vedi tutte le barche collegate e tutto il traffico radio, rispondi ai DISTRESS, chiami le barche e parli sul canale che scegli.</p>
-    <label class="fl">Codice stanza<input id="croom" type="text" maxlength="20" autocomplete="off" value="${esc(cfg.room)}" placeholder="es. SRC-GENNAIO"></label>
-    <label class="fl">Nome della stazione<input id="cname" type="text" maxlength="12" autocomplete="off" value="${esc(cfg.name)}"></label>
-    <label class="fl">MMSI stazione costiera (9 cifre, inizia con 00)<input id="cmmsi" type="text" inputmode="numeric" maxlength="9" autocomplete="off" value="${esc(cfg.mmsi)}"></label>
+    <h2>${T("Console istruttore · Guardia Costiera","Instructor console · Coastguard")}</h2>
+    <p class="small">${T("Entra nella stanza dei tuoi allievi. Vedi tutte le barche collegate e tutto il traffico radio, rispondi ai DISTRESS, chiami le barche e parli sul canale che scegli.","Join your students' room. You see every boat connected and all the radio traffic, answer DISTRESS alerts, call the boats and talk on the channel you choose.")}</p>
+    <label class="fl">${T("Codice stanza","Room code")}<input id="croom" type="text" maxlength="20" autocomplete="off" value="${esc(cfg.room)}" placeholder="${T("es. SRC-GENNAIO","e.g. SRC-JANUARY")}"></label>
+    <label class="fl">${T("Nome della stazione","Station name")}<input id="cname" type="text" maxlength="12" autocomplete="off" value="${esc(cfg.name)}"></label>
+    <label class="fl">${T("MMSI stazione costiera (9 cifre, inizia con 00)","Coast station MMSI (9 digits, starts with 00)")}<input id="cmmsi" type="text" inputmode="numeric" maxlength="9" autocomplete="off" value="${esc(cfg.mmsi)}"></label>
     ${err ? `<p class="fail small">${esc(err)}</p>` : ""}
-    <button class="btn" id="cjoin">Apri la console</button>
-    <p class="small mute">Gli allievi entrano dalla pagina Radio → 🌐 Online, con lo stesso codice stanza.</p></div></section>`;
+    <button class="btn" id="cjoin">${T("Apri la console","Open the console")}</button>
+    <p class="small mute">${T("Gli allievi entrano dalla pagina Radio → 🌐 Online, con lo stesso codice stanza.","Students join from the Radio page → 🌐 Online, with the same room code.")}</p></div></section>`;
   $("#cjoin").onclick = async () => {
     ctx();
     const room = $("#croom").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ""), name = $("#cname").value.trim().toUpperCase().replace(/[^A-Z0-9-]/g, ""), mmsi = $("#cmmsi").value.trim();
-    if (room.length < 4) return form("Il codice stanza deve avere almeno 4 caratteri.");
-    if (!name) return form("Scrivi il nome della stazione.");
-    if (!/^00\d{7}$/.test(mmsi)) return form("L'MMSI di una stazione costiera ha 9 cifre e inizia con 00.");
+    if (room.length < 4) return form(T("Il codice stanza deve avere almeno 4 caratteri.","The room code needs at least 4 characters."));
+    if (!name) return form(T("Scrivi il nome della stazione.","Type the station name."));
+    if (!/^00\d{7}$/.test(mmsi)) return form(T("L'MMSI di una stazione costiera ha 9 cifre e inizia con 00.","A coast station MMSI has 9 digits and starts with 00."));
     cfg = { room, name, mmsi }; try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {}
-    root.innerHTML = `<section class="band"><p>Connessione alla stanza ${esc(room)}…</p></section>`;
+    root.innerHTML = `<section class="band"><p>${T("Connessione alla stanza","Connecting to room")} ${esc(room)}…</p></section>`;
     st = fresh();
     try {
-      await Online.join(room, name, mmsi, s => { if (s.status === "on") { st.peers = s.peers; draw(); } else if (s.status === "err") form("Connessione persa. Riprova."); },
+      await Online.join(room, name, mmsi, s => { if (s.status === "on") { st.peers = s.peers; draw(); } else if (s.status === "err") form(T("Connessione persa. Riprova.","Connection lost. Try again.")); },
         { netIn, setNet: () => {}, toast: t => { st.note = t; draw(); }, release: pttUp, audioCtx: ctx }, "cg");
       st.on = true; draw();
     } catch (e) { form(e.message); }
@@ -110,44 +110,44 @@ const chOpts = sel => CHS.filter(c => c !== 16 && c !== 70).map(c => `<option ${
 function draw() {
   if (!st || !st.on || !root.isConnected) return;
   const pb = $("#cptt");
-  if (st.tx && pb) { pb.className = "cgptt tx"; pb.textContent = "● IN TRASMISSIONE · CH " + pad(st.ch); return; }   // non ridisegno mentre si parla
+  if (st.tx && pb) { pb.className = "cgptt tx"; pb.textContent = "● TRANSMITTING · CH " + pad(st.ch); return; }   // non ridisegno mentre si parla
   if (!st.tx && pb && pb.classList.contains("tx")) { pb.classList.remove("tx"); }
   const boats = st.peers.filter(p => p[2] !== "cg");
   const open = st.alerts.filter(a => !a.acked);
   root.innerHTML = `<section class="band cg">
-    <div class="cgtop"><div><h2>${esc(cfg.name)} · ${esc(cfg.mmsi)}</h2><p class="small">Stanza <b>${esc(cfg.room)}</b> · ${boats.length} ${boats.length === 1 ? "barca collegata" : "barche collegate"}</p></div>
-      <button class="btn ghost" id="cexit">Esci</button></div>
+    <div class="cgtop"><div><h2>${esc(cfg.name)} · ${esc(cfg.mmsi)}</h2><p class="small">${T("Stanza","Room")} <b>${esc(cfg.room)}</b> · ${boats.length} ${boats.length === 1 ? T("barca collegata","boat connected") : T("barche collegate","boats connected")}</p></div>
+      <button class="btn ghost" id="cexit">${T("Esci","Exit")}</button></div>
     ${st.note ? `<p class="cgnote">${esc(st.note)}</p>` : ""}
     ${st.alerts.length ? `<div class="cgal">${st.alerts.map((a, i) => `<div class="cga ${a.acked ? "ok" : ""}">
-      <div><b>${a.acked ? "✓ DISTRESS confermato" : "🚨 DISTRESS"}</b> · ${esc(a.t)}<br>${esc(a.name)} · ${esc(a.from)}<br>${esc(a.nature)} · ${esc(a.pos)}</div>
-      ${a.acked ? "" : `<button class="btn" data-dack="${i}">Conferma (DSC ACK)</button>`}</div>`).join("")}</div>` : ""}
+      <div><b>${a.acked ? "✓ DISTRESS ACK" : "🚨 DISTRESS"}</b> · ${esc(a.t)}<br>${esc(a.name)} · ${esc(a.from)}<br>${esc(a.nature)} · ${esc(a.pos)}</div>
+      ${a.acked ? "" : `<button class="btn" data-dack="${i}">${T("Conferma (DSC ACK)","Acknowledge (DSC ACK)")}</button>`}</div>`).join("")}</div>` : ""}
     <div class="cggrid">
       <div class="cgcol">
-        <h3>Voce</h3>
+        <h3>${T("Voce","Voice")}</h3>
         <div class="cgvoice">
-          <label>Canale <select id="cch">${[16].concat(CHS.filter(c => c !== 16)).map(c => `<option value="${c}" ${c === st.ch ? "selected" : ""}>${pad(c)}</option>`).join("")}</select></label>
-          <label class="ck"><input type="checkbox" id="call" ${st.all ? "checked" : ""}> Ascolta tutti i canali</label>
+          <label>${T("Canale","Channel")} <select id="cch">${[16].concat(CHS.filter(c => c !== 16)).map(c => `<option value="${c}" ${c === st.ch ? "selected" : ""}>${pad(c)}</option>`).join("")}</select></label>
+          <label class="ck"><input type="checkbox" id="call" ${st.all ? "checked" : ""}> ${T("Ascolta tutti i canali","Listen to all channels")}</label>
           <label>Volume <input type="range" id="cvol" min="1" max="10" value="${st.vol}"></label>
         </div>
-        <button class="cgptt ${st.tx ? "tx" : ""}" id="cptt">${st.tx ? "● IN TRASMISSIONE · CH " + pad(st.ch) : "🎙 Tieni premuto per parlare · CH " + pad(st.ch)}</button>
-        ${st.rx ? `<p class="cgrx">🔊 Ricevi: ${esc(st.rx)}</p>` : ""}
-        <h3>A tutte le navi</h3>
+        <button class="cgptt ${st.tx ? "tx" : ""}" id="cptt">${st.tx ? "● TRANSMITTING · CH " + pad(st.ch) : T("🎙 Tieni premuto per parlare · CH ","🎙 Hold to talk · CH ") + pad(st.ch)}</button>
+        ${st.rx ? `<p class="cgrx">🔊 RX: ${esc(st.rx)}</p>` : ""}
+        <h3>${T("A tutte le navi","All ships")}</h3>
         <div class="cgrow"><button class="btn ghost" data-all="SAFETY">SÉCURITÉ (Safety)</button><button class="btn ghost" data-all="URGENCY">PAN-PAN (Urgency)</button></div>
-        <h3>Barche collegate</h3>
-        ${boats.length ? boats.map(b => `<div class="cgb"><div><b>${esc(b[0])}</b> · ${esc(b[1])}${st.seen[b[1]] ? `<br><span class="small mute">ultimo segnale ${esc(st.seen[b[1]].t)}${st.seen[b[1]].ch ? " · CH " + pad(st.seen[b[1]].ch) : ""}</span>` : ""}</div>
+        <h3>${T("Barche collegate","Boats connected")}</h3>
+        ${boats.length ? boats.map(b => `<div class="cgb"><div><b>${esc(b[0])}</b> · ${esc(b[1])}${st.seen[b[1]] ? `<br><span class="small mute">${T("ultimo segnale","last heard")} ${esc(st.seen[b[1]].t)}${st.seen[b[1]].ch ? " · CH " + pad(st.seen[b[1]].ch) : ""}</span>` : ""}</div>
           <div class="cgrow"><select data-cat="${esc(b[1])}">${["ROUTINE","SAFETY","URGENCY"].map(c => `<option ${(st.sel[b[1]] || {}).cat === c ? "selected" : ""}>${c}</option>`).join("")}</select><select data-wch="${esc(b[1])}">${chOpts((st.sel[b[1]] || {}).wch || 72)}</select>
-          <button class="btn ghost" data-call="${esc(b[1])}">Chiama</button><button class="btn ghost" data-pos="${esc(b[1])}">Posizione</button></div></div>`).join("")
-        : `<p class="mute small">Nessuna barca ancora. Gli allievi entrano da Radio → 🌐 Online con il codice <b>${esc(cfg.room)}</b>.</p>`}
+          <button class="btn ghost" data-call="${esc(b[1])}">${T("Chiama","Call")}</button><button class="btn ghost" data-pos="${esc(b[1])}">${T("Posizione","Position")}</button></div></div>`).join("")
+        : `<p class="mute small">${T("Nessuna barca ancora. Gli allievi entrano da Radio → 🌐 Online con il codice","No boats yet. Students join from Radio → 🌐 Online with the code")} <b>${esc(cfg.room)}</b>.</p>`}
       </div>
       <div class="cgcol">
-        <h3>Traffico radio</h3>
+        <h3>${T("Traffico radio","Radio traffic")}</h3>
         <ol class="cglog">${st.log.map((e, i) => `<li class="${e.k}"><span class="t">${esc(e.t)}</span>
-          ${e.k === "voice" ? `🎙 <b>${esc(e.from)}</b> · CH ${pad(e.ch)} · ${esc(e.dur)} s <button class="lk" data-play="${i}">▶ ascolta</button>`
+          ${e.k === "voice" ? `🎙 <b>${esc(e.from)}</b> · CH ${pad(e.ch)} · ${esc(e.dur)} s <button class="lk" data-play="${i}">▶ ${T("ascolta","play")}</button>`
           : `<b>${esc(e.from)}</b>${e.to ? " → " + esc(e.to) : ""} · ${esc(e.txt)}`}
-          ${e.ackable ? `<button class="lk" data-ack="${i}">Rispondi ACK</button>` : ""}</li>`).join("") || `<li class="mute">Ancora nessun traffico.</li>`}</ol>
+          ${e.ackable ? `<button class="lk" data-ack="${i}">${T("Rispondi ACK","Reply ACK")}</button>` : ""}</li>`).join("") || `<li class="mute">${T("Ancora nessun traffico.","No traffic yet.")}</li>`}</ol>
       </div>
     </div></section>`;
-  if (open.length) document.title = "🚨 DISTRESS"; else document.title = "Console Guardia Costiera";
+  if (open.length) document.title = "🚨 DISTRESS"; else document.title = T("Console Guardia Costiera","Coastguard console");
   bind();
 }
 function bind() {
@@ -173,7 +173,7 @@ function bind() {
 function render(main) {
   root = main;
   try { cfg = Object.assign({ room: "", name: "COASTGUARD", mmsi: "002470001" }, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { cfg = { room: "", name: "COASTGUARD", mmsi: "002470001" }; }
-  if (!Online.ready()) { root.innerHTML = `<section class="band"><p>La radio online non è configurata.</p></section>`; return; }
+  if (!Online.ready()) { root.innerHTML = `<section class="band"><p>${T("La radio online non è configurata.","The online radio is not set up.")}</p></section>`; return; }
   if (st && st.on) draw(); else form();
 }
 return { render };

@@ -13,7 +13,7 @@ let H = RADIO_HOOKS;
 const ready = () => !!(SUPA_URL && window.supabase);
 
 async function join(room, name, mmsi, stateCb, hooks, role) {
-  if (!ready()) throw new Error("Radio online non ancora configurata.");
+  if (!ready()) throw new Error("The online radio is not set up yet.");
   onState = stateCb || onState;
   if (!sb) sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: false }, realtime: { params: { eventsPerSecond: 10 } } });
   await leave();
@@ -30,14 +30,14 @@ async function join(room, name, mmsi, stateCb, hooks, role) {
     let done = false;
     const fail = msg => { if (done) return; done = true; leave(); ko(new Error(msg)); };
     const tmo = setTimeout(() => fail(window.top !== window
-      ? "Il server non risponde. In questa anteprima i collegamenti esterni e il microfono sono bloccati: usa l'app sul telefono (APK) o la versione web sul suo indirizzo."
-      : "Il server non risponde. Controlla la connessione a internet e riprova."), 10000);
+      ? "The server does not answer. In this preview external connections and the microphone are blocked: use the phone app or the web version at its own address."
+      : "The server does not answer. Check your internet connection and try again."), 10000);
     ch.subscribe(async status => {
       if (done) return;
       if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") clearTimeout(tmo);
       if (status === "SUBSCRIBED") done = true;
       if (status === "SUBSCRIBED") { await ch.track({ name, mmsi, role: me.role, at: Date.now() }); onState({ status: "on", peers }); H.setNet(api); ok(); }
-      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") fail("Connessione non riuscita. Controlla internet e riprova.");
+      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") fail("Connection failed. Check your internet connection and try again.");
       else if (status === "CLOSED") onState({ status: "off", peers: [] });
     });
   });
@@ -59,11 +59,11 @@ async function startRec() {
   stopPlay(); want = true; pendingStop = null;
   let st;
   try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
-  catch (e) { want = false; H.toast("Microfono non disponibile: consenti l'accesso al microfono (" + e.name + ")."); return false; }
-  if (!want) { closeMic(st); if (pendingStop) H.toast("Tieni premuto il microfono mentre parli"); return false; }   // già rilasciato
+  catch (e) { want = false; H.toast("Microphone not available: allow access to the microphone (" + e.name + ")."); return false; }
+  if (!want) { closeMic(st); if (pendingStop) H.toast("Hold the microphone down while you talk"); return false; }   // già rilasciato
   stream = st; chunks = []; const m = mime();
   try { rec = new MediaRecorder(st, m ? { mimeType: m, audioBitsPerSecond: 32000 } : {}); }
-  catch (e) { closeMic(st); stream = null; H.toast("Registrazione non supportata su questo dispositivo."); return false; }
+  catch (e) { closeMic(st); stream = null; H.toast("Recording is not supported on this device."); return false; }
   const mine = chunks;
   rec.ondataavailable = e => e.data && e.data.size && mine.push(e.data);
   rec._st = st; rec._chunks = mine;
@@ -79,13 +79,13 @@ function stopRec(discard, channel) {
   r.onstop = async () => {
     closeMic(r._st); const chunks = r._chunks;
     const dur = (Date.now() - recT) / 1000;
-    if (dur < 0.4) { H.toast("Tieni premuto il microfono mentre parli"); return; }
+    if (dur < 0.4) { H.toast("Hold the microphone down while you talk"); return; }
     const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
-    if (!blob.size) { H.toast("Nessun audio registrato: controlla il permesso del microfono"); return; }
-    if (blob.size > MAX_BYTES) { H.toast("Messaggio troppo lungo: parla per meno di " + MAX_SEC + " secondi."); return; }
+    if (!blob.size) { H.toast("No audio recorded: check the microphone permission"); return; }
+    if (blob.size > MAX_BYTES) { H.toast("Message too long: talk for less than " + MAX_SEC + " seconds."); return; }
     const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
     const res = await send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 });
-    H.toast(res === "ok" ? `Voce inviata · ${dur.toFixed(1)} s · CH ${String(channel).padStart(2, "0")}` : "Voce NON inviata (" + res + "): riprova");
+    H.toast(res === "ok" ? `Voice sent · ${dur.toFixed(1)} s · CH ${String(channel).padStart(2, "0")}` : "Voice NOT sent (" + res + "): try again");
   };
   try { r.requestData && r.requestData(); } catch (e) {}
   setTimeout(() => { try { r.stop(); } catch (e) {} }, 120);   // l'ultimo pezzo di voce non viene tagliato
@@ -117,13 +117,13 @@ async function play(p, vol, done, fromTap) {
   const url = URL.createObjectURL(new Blob([bin], { type: (p.mime || "audio/webm").split(";")[0] }));
   const a = new Audio(); a.src = url; a.volume = 1; a.preload = "auto";
   a.onended = () => { URL.revokeObjectURL(url); end(); };
-  a.onerror = () => { H.toast("Voce ricevuta ma questo dispositivo non riesce a riprodurla (" + (p.mime || "?") + ")"); end(); };
+  a.onerror = () => { H.toast("Voice received but this device cannot play it (" + (p.mime || "?") + ")"); end(); };
   playing = a;
   try { await a.play(); }
   catch (err) {
     playing = null;
-    if (fromTap) { H.toast("Audio bloccato dal dispositivo (" + err.name + ")"); end(); return; }
-    waiting = { p, vol, done }; H.toast("📢 Voce ricevuta: tocca lo schermo per ascoltare"); retryOnTap();
+    if (fromTap) { H.toast("Audio blocked by the device (" + err.name + ")"); end(); return; }
+    waiting = { p, vol, done }; H.toast("📢 Voice received: tap the screen to listen"); retryOnTap();
   }
 }
 function stopPlay() {

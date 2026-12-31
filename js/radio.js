@@ -14,115 +14,118 @@ const COAST = [["SOLENT CG","002320011"]];
 let log = [];
 const addLog = t => { log.unshift((s.utc || "--:--") + " " + t); log = log.slice(0, 12); };
 const POS = { SPY:["50°46.9N","001°08.1W"], ROSE:["50°44.2N","001°15.6W"] }; // posizioni di esempio nel Solent
-const GROUPS = [["FLOTTIGLIA","024712345"]];
+const GROUPS = [["FLOTILLA","024712345"]];
 const NOISE = 3; // livello del fruscio: lo squelch giusto è 3–5
 
+/* Missioni: testi in due lingue [italiano, inglese]; la radio resta in inglese. */
 const MISSIONS = [
-  { id:"setup", t:"Prepara la radio per uscire in mare",
-    d:"Accendi, regola volume e squelch, ascolto sul 16 in alta potenza.",
+  { id:"setup", t:"Prepara la radio per uscire in mare", te:"Get the radio ready to go to sea",
+    d:"Accendi, regola volume e squelch, ascolto sul 16 in alta potenza.", de:"Switch on, set volume and squelch, listen on 16 at high power.",
     goals:[
-      ["Accendi la radio (ON/OFF)", s => s.on],
-      ["Volume ben udibile: almeno 4", s => s.on && s.vol >= 4],
-      ["Squelch appena sopra il fruscio (3–5)", s => s.on && s.sql >= NOISE && s.sql <= 5],
-      ["Canale 16", s => s.on && s.ch === 16],
-      ["Alta potenza 25 W (H/L)", s => s.on && s.hi]] },
-  { id:"marina", t:"Chiama la marina sul canale 80",
-    d:"Sei in porto e chiedi un ormeggio a Haven Marina. Ricorda: in porto si usa la bassa potenza.",
+      [["Accendi la radio (ON/OFF)","Switch the radio on (ON/OFF)"], s => s.on],
+      [["Volume ben udibile: almeno 4","Volume clearly audible: at least 4"], s => s.on && s.vol >= 4],
+      [["Squelch appena sopra il fruscio (3–5)","Squelch just above the hiss (3–5)"], s => s.on && s.sql >= NOISE && s.sql <= 5],
+      [["Canale 16","Channel 16"], s => s.on && s.ch === 16],
+      [["Alta potenza 25 W (H/L)","High power 25 W (H/L)"], s => s.on && s.hi]] },
+  { id:"marina", t:"Chiama la marina sul canale 80", te:"Call the marina on channel 80",
+    d:"Sei in porto e chiedi un ormeggio a Haven Marina. Ricorda: in porto si usa la bassa potenza.", de:"You are in harbour and ask Haven Marina for a berth. Remember: in harbour you use low power.",
     goals:[
-      ["Canale 80", s => s.on && s.ch === 80],
-      ["Bassa potenza 1 W", s => s.on && !s.hi],
-      ["Premi il PTT e scegli cosa dire", (s,f) => f.has("say")]],
+      [["Canale 80","Channel 80"], s => s.on && s.ch === 80],
+      [["Bassa potenza 1 W","Low power 1 W"], s => s.on && !s.hi],
+      [["Premi il PTT e scegli cosa dire","Press the PTT and choose what to say"], (s,f) => f.has("say")]],
     say:{ when:s => s.on && s.ch === 80 && !s.hi,
       opts:["Haven Marina, this is Hideaway, over.","All stations, all stations, all stations, this is Hideaway, request a berth.","Hello Haven Marina, do you copy? Over and out."], c:0,
-      why:"Chiami la stazione per nome, ti identifichi con «this is» e chiudi con «over»." } },
-  { id:"dw", t:"Dual Watch sul 72",
-    d:"Navighi con un amico: lavorate sul 72 a bassa potenza, ma vuoi continuare ad ascoltare il 16.",
+      why:"Chiami la stazione per nome, ti identifichi con «this is» e chiudi con «over».", whye:"You call the station by name, identify yourself with «this is» and finish with «over»." } },
+  { id:"dw", t:"Dual Watch sul 72", te:"Dual Watch on 72",
+    d:"Navighi con un amico: lavorate sul 72 a bassa potenza, ma vuoi continuare ad ascoltare il 16.", de:"You are sailing with a friend: you work on 72 at low power, but you want to keep listening to 16.",
     goals:[
-      ["Canale 72", s => s.on && s.ch === 72],
-      ["Bassa potenza", s => s.on && !s.hi],
-      ["Dual Watch attivo (DW)", s => s.on && s.dw]] },
-  { id:"dscind", t:"Chiamata DSC individuale a SPY",
-    d:"Chiama SPY via DSC, in routine, proponendo il canale 72. Poi parla a voce sul 72.",
+      [["Canale 72","Channel 72"], s => s.on && s.ch === 72],
+      [["Bassa potenza","Low power"], s => s.on && !s.hi],
+      [["Dual Watch attivo (DW)","Dual Watch on (DW)"], s => s.on && s.dw]] },
+  { id:"dscind", t:"Chiamata DSC individuale a SPY", te:"DSC individual call to SPY",
+    d:"Chiama SPY via DSC, in routine, proponendo il canale 72. Poi parla a voce sul 72.", de:"Call SPY by DSC, routine, proposing channel 72. Then talk by voice on 72.",
     goals:[
-      ["MENU → DSC CALL → INDIVIDUAL → SPY", (s,f) => f.has("ind-SPY")],
-      ["Categoria ROUTINE, canale 72, invio con ENTER", (s,f) => f.has("ind-SPY-ROUTINE-72")],
-      ["SPY accetta: la radio passa sul 72", (s,f) => f.has("ack-ind") && s.ch === 72],
-      ["Premi il PTT e scegli cosa dire", (s,f) => f.has("say")]],
+      [["MENU → DSC CALL → INDIVIDUAL → SPY","MENU → DSC CALL → INDIVIDUAL → SPY"], (s,f) => f.has("ind-SPY")],
+      [["Categoria ROUTINE, canale 72, invio con ENTER","Category ROUTINE, channel 72, send with ENTER"], (s,f) => f.has("ind-SPY-ROUTINE-72")],
+      [["SPY accetta: la radio passa sul 72","SPY accepts: the radio switches to 72"], (s,f) => f.has("ack-ind") && s.ch === 72],
+      [["Premi il PTT e scegli cosa dire","Press the PTT and choose what to say"], (s,f) => f.has("say")]],
     say:{ when:(s,f) => s.on && s.ch === 72 && f.has("ack-ind"),
       opts:["Spy, this is Hideaway on channel 72, over.","Mayday, Mayday, Mayday, this is Hideaway.","Spy, Spy, Spy, radio check, out."], c:0,
-      why:"Dopo l'accettazione parli sul canale scelto, nominando la stazione chiamata e te stesso." } },
-  { id:"group", t:"Chiamata di gruppo alla flottiglia",
-    d:"Sei il capo flottiglia: chiama via DSC tutte le barche del gruppo e proponi il canale 06.",
+      why:"Dopo l'accettazione parli sul canale scelto, nominando la stazione chiamata e te stesso.", whye:"After the acknowledgement you talk on the chosen channel, naming the station called and yourself." } },
+  { id:"group", t:"Chiamata di gruppo alla flottiglia", te:"Group call to the flotilla",
+    d:"Sei il capo flottiglia: chiama via DSC tutte le barche del gruppo e proponi il canale 06.", de:"You are the flotilla leader: call all the boats in the group by DSC and propose channel 06.",
     goals:[
-      ["MENU → DSC CALL → GROUP → FLOTTIGLIA", (s,f) => f.has("grp")],
-      ["Categoria ROUTINE, canale 06, invio con ENTER", (s,f) => f.has("grp-ROUTINE-6")]] },
-  { id:"pos", t:"Chiedi la posizione a un'altra barca",
-    d:"Il tuo amico su SPY naviga vicino a te ma non lo vedi. Con il DSC chiedi la sua posizione: la sua radio risponde da sola, senza parlare.",
+      [["MENU → DSC CALL → GROUP → FLOTILLA","MENU → DSC CALL → GROUP → FLOTILLA"], (s,f) => f.has("grp")],
+      [["Categoria ROUTINE, canale 06, invio con ENTER","Category ROUTINE, channel 06, send with ENTER"], (s,f) => f.has("grp-ROUTINE-6")]] },
+  { id:"pos", t:"Chiedi la posizione a un'altra barca", te:"Ask another boat for its position",
+    d:"Il tuo amico su SPY naviga vicino a te ma non lo vedi. Con il DSC chiedi la sua posizione: la sua radio risponde da sola, senza parlare.", de:"Your friend on SPY is sailing near you but you cannot see them. Ask for their position by DSC: their radio answers by itself, without talking.",
     goals:[
-      ["Accendi la radio", s => s.on],
-      ["MENU → DSC CALL → POSITION REQUEST → SPY", (s,f) => f.has("pos-SPY")],
-      ["Ricevi la posizione di SPY sul display", (s,f) => f.has("pos-reply")]] },
-  { id:"rubrica", t:"Aggiungi una barca alla rubrica",
-    d:"Esci in flottiglia con la barca ALBA, MMSI 247123456. Inseriscila nella rubrica DSC: MENU → DSC SETUP → INDIVIDUAL DIR → + ADD NEW. Scegli le lettere con ▲▼, passa alla successiva con ▶, conferma con ENTER.",
+      [["Accendi la radio","Switch the radio on"], s => s.on],
+      [["MENU → DSC CALL → POSITION REQUEST → SPY","MENU → DSC CALL → POSITION REQUEST → SPY"], (s,f) => f.has("pos-SPY")],
+      [["Ricevi la posizione di SPY sul display","Receive SPY's position on the display"], (s,f) => f.has("pos-reply")]] },
+  { id:"rubrica", t:"Aggiungi una barca alla rubrica", te:"Add a boat to the directory",
+    d:"Esci in flottiglia con la barca ALBA, MMSI 247123456. Inseriscila nella rubrica DSC: MENU → DSC SETUP → INDIVIDUAL DIR → + ADD NEW. Scegli le lettere con ▲▼, passa alla successiva con ▶, conferma con ENTER.", de:"You sail in a flotilla with the boat ALBA, MMSI 247123456. Add it to the DSC directory: MENU → DSC SETUP → INDIVIDUAL DIR → + ADD NEW. Choose the letters with ▲▼, move to the next with ▶, confirm with ENTER.",
     goals:[
-      ["Accendi la radio", s => s.on],
-      ["Salva ALBA con MMSI 247123456", (s,f) => f.has("dir-ALBA-247123456")],
-      ["Chiama ALBA con una chiamata individuale", (s,f) => [...f].some(x => x.startsWith("ind-ALBA-"))]] },
-  { id:"test", t:"Test call alla Guardia Costiera",
-    d:"Vuoi controllare che il DSC funzioni. Non si preme mai DISTRESS per prova: si fa una TEST CALL alla stazione costiera.",
+      [["Accendi la radio","Switch the radio on"], s => s.on],
+      [["Salva ALBA con MMSI 247123456","Save ALBA with MMSI 247123456"], (s,f) => f.has("dir-ALBA-247123456")],
+      [["Chiama ALBA con una chiamata individuale","Call ALBA with an individual call"], (s,f) => [...f].some(x => x.startsWith("ind-ALBA-"))]] },
+  { id:"test", t:"Test call alla Guardia Costiera", te:"Test call to the Coastguard",
+    d:"Vuoi controllare che il DSC funzioni. Non si preme mai DISTRESS per prova: si fa una TEST CALL alla stazione costiera.", de:"You want to check that DSC works. Never press DISTRESS as a test: make a TEST CALL to the coast station.",
     goals:[
-      ["Accendi la radio", s => s.on],
-      ["MENU → DSC CALL → TEST CALL → SOLENT CG", (s,f) => f.has("test")],
-      ["Ricevi il TEST ACK", (s,f) => f.has("test-ack")]] },
-  { id:"fire", t:"Allerta di soccorso: incendio",
-    d:"Fuoco nel vano motore, non riesci a spegnerlo. Invia l'allerta DSC con la natura giusta, poi il Mayday a voce.",
+      [["Accendi la radio","Switch the radio on"], s => s.on],
+      [["MENU → DSC CALL → TEST CALL → SOLENT CG","MENU → DSC CALL → TEST CALL → SOLENT CG"], (s,f) => f.has("test")],
+      [["Ricevi il TEST ACK","Receive the TEST ACK"], (s,f) => f.has("test-ack")]] },
+  { id:"fire", t:"Allerta di soccorso: incendio", te:"Distress alert: fire",
+    d:"Fuoco nel vano motore, non riesci a spegnerlo. Invia l'allerta DSC con la natura giusta, poi il Mayday a voce.", de:"Fire in the engine compartment and you cannot put it out. Send the DSC alert with the right nature, then the Mayday by voice.",
     goals:[
-      ["MENU → DISTRESS NATURE → FIRE/EXPLOSION", s => s.nature === "FIRE/EXPLOSION"],
-      ["Solleva la protezione e tieni premuto DISTRESS 5 secondi", (s,f) => f.has("distress")],
-      ["Attendi la conferma (DSC acknowledgement)", (s,f) => f.has("ack-distress")],
-      ["Canale 16, alta potenza", s => s.on && s.ch === 16 && s.hi],
-      ["Premi il PTT e scegli come inizi", (s,f) => f.has("say")]],
+      [["MENU → DISTRESS NATURE → FIRE/EXPLOSION","MENU → DISTRESS NATURE → FIRE/EXPLOSION"], s => s.nature === "FIRE/EXPLOSION"],
+      [["Solleva la protezione e tieni premuto DISTRESS 5 secondi","Lift the cover and hold DISTRESS for 5 seconds"], (s,f) => f.has("distress")],
+      [["Attendi la conferma (DSC acknowledgement)","Wait for the DSC acknowledgement"], (s,f) => f.has("ack-distress")],
+      [["Canale 16, alta potenza","Channel 16, high power"], s => s.on && s.ch === 16 && s.hi],
+      [["Premi il PTT e scegli come inizi","Press the PTT and choose how you start"], (s,f) => f.has("say")]],
     say:{ when:(s,f) => s.on && s.ch === 16 && s.hi && f.has("distress"),
       opts:["MAYDAY, MAYDAY, MAYDAY. This is HIDEAWAY, HIDEAWAY, HIDEAWAY. Call sign Mike November Hotel Tango Two, MMSI two three five eight nine nine nine eight zero…",
             "PAN PAN, PAN PAN, PAN PAN. All stations, all stations, all stations. This is HIDEAWAY…",
             "MAYDAY RELAY, MAYDAY RELAY, MAYDAY RELAY. This is HIDEAWAY…"], c:0,
-      why:"MIRPDANIO: Mayday ×3, nome ×3, call sign e MMSI, poi Repetition, Position, Distress, Assistance, Number, Information, Over." } },
-  { id:"panpan", t:"Pan Pan: avaria al motore",
-    d:"Motore fermo, deriva lenta, nessun pericolo immediato. Annuncio DSC di urgenza a tutte le navi, poi la voce.",
+      why:"MIRPDANIO: Mayday ×3, nome ×3, call sign e MMSI, poi Repetition, Position, Distress, Assistance, Number, Information, Over.", whye:"MIRPDANIO: Mayday ×3, name ×3, call sign and MMSI, then Repetition, Position, Distress, Assistance, Number, Information, Over." } },
+  { id:"panpan", t:"Pan Pan: avaria al motore", te:"Pan Pan: engine failure",
+    d:"Motore fermo, deriva lenta, nessun pericolo immediato. Annuncio DSC di urgenza a tutte le navi, poi la voce.", de:"Engine stopped, slow drift, no immediate danger. DSC urgency announcement to all ships, then the voice message.",
     goals:[
-      ["Alta potenza", s => s.on && s.hi],
-      ["MENU → DSC CALL → ALL SHIPS → URGENCY → ENTER", (s,f) => f.has("all-URGENCY")],
-      ["Canale 16", s => s.on && s.ch === 16],
-      ["Premi il PTT e scegli come inizi", (s,f) => f.has("say")]],
+      [["Alta potenza","High power"], s => s.on && s.hi],
+      [["MENU → DSC CALL → ALL SHIPS → URGENCY → ENTER","MENU → DSC CALL → ALL SHIPS → URGENCY → ENTER"], (s,f) => f.has("all-URGENCY")],
+      [["Canale 16","Channel 16"], s => s.on && s.ch === 16],
+      [["Premi il PTT e scegli come inizi","Press the PTT and choose how you start"], (s,f) => f.has("say")]],
     say:{ when:(s,f) => s.on && s.ch === 16 && s.hi && f.has("all-URGENCY"),
       opts:["PAN PAN, PAN PAN, PAN PAN. All stations, all stations, all stations. This is HIDEAWAY, HIDEAWAY, HIDEAWAY…",
             "MAYDAY, MAYDAY, MAYDAY. This is HIDEAWAY…",
             "SÉCURITÉ, SÉCURITÉ, SÉCURITÉ. All stations…"], c:0,
-      why:"Urgente ma non immediato: PAN PAN ×3, All stations ×3, This is ×3." } },
-  { id:"securite", t:"Sécurité: container alla deriva",
-    d:"Avvisti un container verde alla deriva. Annuncio DSC di sicurezza, poi il messaggio a voce.",
+      why:"Urgente ma non immediato: PAN PAN ×3, All stations ×3, This is ×3.", whye:"Urgent but not immediate: PAN PAN ×3, All stations ×3, This is ×3." } },
+  { id:"securite", t:"Sécurité: container alla deriva", te:"Sécurité: drifting container",
+    d:"Avvisti un container verde alla deriva. Annuncio DSC di sicurezza, poi il messaggio a voce.", de:"You sight a green container adrift. DSC safety announcement, then the voice message.",
     goals:[
-      ["MENU → DSC CALL → ALL SHIPS → SAFETY → ENTER", (s,f) => f.has("all-SAFETY")],
-      ["Canale 16, alta potenza", s => s.on && s.ch === 16 && s.hi],
-      ["Premi il PTT e scegli come chiudi", (s,f) => f.has("say")]],
+      [["MENU → DSC CALL → ALL SHIPS → SAFETY → ENTER","MENU → DSC CALL → ALL SHIPS → SAFETY → ENTER"], (s,f) => f.has("all-SAFETY")],
+      [["Canale 16, alta potenza","Channel 16, high power"], s => s.on && s.ch === 16 && s.hi],
+      [["Premi il PTT e scegli come chiudi","Press the PTT and choose how you finish"], (s,f) => f.has("say")]],
     say:{ when:(s,f) => s.on && s.ch === 16 && f.has("all-SAFETY"),
       opts:["… Drifting green container marked TR567. Ships in the vicinity, keep a sharp lookout. Out.",
             "… Drifting green container marked TR567. We require immediate assistance. Over.",
             "… Drifting green container marked TR567. Over and out."], c:0,
-      why:"Il Sécurité finisce con OUT: non aspetti risposta." } },
-  { id:"false", t:"Falso allarme!", start:"false",
-    d:"Hai appena premuto DISTRESS per errore: l'allerta è partita. Cancellala come si deve.",
+      why:"Il Sécurité finisce con OUT: non aspetti risposta.", whye:"A Sécurité ends with OUT: you do not expect a reply." } },
+  { id:"false", t:"Falso allarme!", te:"False alarm!", start:"false",
+    d:"Hai appena premuto DISTRESS per errore: l'allerta è partita. Cancellala come si deve.", de:"You have just pressed DISTRESS by mistake: the alert has gone. Cancel it properly.",
     goals:[
-      ["Spegni subito la radio (ON/OFF)", (s,f) => f.has("off-after-distress")],
-      ["Riaccendi", (s,f) => f.has("off-after-distress") && s.on],
-      ["Canale 16, alta potenza", s => s.on && s.ch === 16 && s.hi],
-      ["Premi il PTT e cancella a voce", (s,f) => f.has("say")]],
+      [["Spegni subito la radio (ON/OFF)","Switch the radio off at once (ON/OFF)"], (s,f) => f.has("off-after-distress")],
+      [["Riaccendi","Switch on again"], (s,f) => f.has("off-after-distress") && s.on],
+      [["Canale 16, alta potenza","Channel 16, high power"], s => s.on && s.ch === 16 && s.hi],
+      [["Premi il PTT e cancella a voce","Press the PTT and cancel by voice"], (s,f) => f.has("say")]],
     say:{ when:(s,f) => s.on && s.ch === 16 && s.hi && f.has("off-after-distress"),
       opts:["All stations ×3, this is BROADSWORD ×3, call sign, MMSI. Cancel my distress alert. I say again, cancel my distress alert. Sent in error at 1230 local time. Out.",
-            "Nessuna chiamata: se spengo la radio basta così.",
+            "No call: switching the radio off is enough.",
             "PAN PAN ×3, all stations ×3, this is BROADSWORD: false alarm, over."], c:0,
-      why:"Spegni, riaccendi sul 16 in alta potenza e cancella a voce, dando nome, call sign e MMSI. Si chiude con Out." } }
+      why:"Spegni, riaccendi sul 16 in alta potenza e cancella a voce, dando nome, call sign e MMSI. Si chiude con Out.", whye:"Switch off, switch on again on 16 at high power and cancel by voice, giving name, call sign and MMSI. You finish with Out." } }
 ];
+/* testo nelle due lingue: prima quella scelta, sotto l'altra */
+const BI = (it, en) => window.T2 ? window.T2(it, en) : en;
 
 let net = null; /* radio online (js/online.js) */
 let s, flags, mission, timers = [], hold = null, ctx = null, noise = null, el, mel, sayOpen = false, onDone = () => {};
@@ -199,7 +202,7 @@ function openMenu(kind, data) {
     grp: GRP().map(c => c[0] + " " + c[1]).concat("BACK"),
     posreq: IND().map(c => c[0] + " " + c[1]).concat("BACK"),
     test: COAST.map(c => c[0] + " " + c[1]).concat("BACK"),
-    log: (log.length ? log : ["(NESSUNA CHIAMATA)"]).concat("BACK"),
+    log: (log.length ? log : ["(NO CALLS)"]).concat("BACK"),
     idir: IND().map(c => c[0] + " " + c[1]).concat("+ ADD NEW","BACK"),
     gdir: GRP().map(c => c[0] + " " + c[1]).concat("+ ADD NEW","BACK"),
     entry: ["DELETE","BACK"],
@@ -235,13 +238,13 @@ function enter() {
     case "setup":
       if (it === "INDIVIDUAL DIR") openMenu("idir", { dir:"ind" });
       else if (it === "GROUP DIR") openMenu("gdir", { dir:"grp" });
-      else s.msg = "MMSI: si inserisce una sola volta";
+      else s.msg = "MMSI CAN BE SET ONCE ONLY";
       break;
     case "idir": case "gdir": {
       const dir = m.kind === "idir" ? "ind" : "grp";
       if (it === "+ ADD NEW") { startEdit(dir); break; }
       const [nm, mm] = it.split(" "), mine = myDir[dir].findIndex(c => c[1] === mm);
-      if (mine < 0) { s.msg = nm + ": voce d'esempio, non si cancella"; break; }
+      if (mine < 0) { s.msg = nm + ": SAMPLE ENTRY, CANNOT DELETE"; break; }
       openMenu("entry", { dir, idx:mine, nm }); break; }
     case "entry":
       if (it === "DELETE") { myDir[d.dir].splice(d.idx, 1); saveDir(); s.msg = "DELETED " + d.nm; s.menu = null; }
@@ -260,17 +263,17 @@ function editKey(k) {
   if (k === "up" || k === "down") { const i = set.indexOf(e.buf[e.pos]); e.buf[e.pos] = set[(i + (k === "up" ? 1 : set.length - 1)) % set.length]; }
   else if (k === "right") { if (e.pos < max - 1) { e.pos++; if (e.buf.length <= e.pos) e.buf.push(e.step === "name" ? "A" : e.buf[e.pos - 1]); } }
   else if (k === "left") { if (e.pos > 0) { if (e.pos === e.buf.length - 1) e.buf.pop(); e.pos--; } }
-  else if (k === "menu") { s.edit = null; s.msg = "ANNULLATO"; openMenu("setup"); }
+  else if (k === "menu") { s.edit = null; s.msg = "CANCELLED"; openMenu("setup"); }
   else if (k === "ent") {
     const v = e.buf.join("").trim();
     if (e.step === "name") {
-      if (!v) { s.msg = "NOME VUOTO"; return; }
+      if (!v) { s.msg = "NAME EMPTY"; return; }
       e.name = v.replace(/ /g, "-"); e.step = "mmsi"; e.buf = [e.dir === "grp" ? "0" : "2"]; e.pos = 0; s.msg = ""; return;
     }
-    if (v.length !== 9) { s.msg = "MMSI: SERVONO 9 CIFRE"; return; }
-    if (e.dir === "grp" && (v[0] !== "0" || v[1] === "0")) { s.msg = "GRUPPO: INIZIA CON 0"; return; }
-    if (e.dir === "ind" && v[0] === "0") { s.msg = "BARCA: NON INIZIA CON 0"; return; }
-    if (IND().concat(GRP()).some(c => c[1] === v)) { s.msg = "MMSI GIÀ IN RUBRICA"; return; }
+    if (v.length !== 9) { s.msg = "MMSI: 9 DIGITS NEEDED"; return; }
+    if (e.dir === "grp" && (v[0] !== "0" || v[1] === "0")) { s.msg = "GROUP: STARTS WITH 0"; return; }
+    if (e.dir === "ind" && v[0] === "0") { s.msg = "BOAT: NOT STARTING WITH 0"; return; }
+    if (IND().concat(GRP()).some(c => c[1] === v)) { s.msg = "MMSI ALREADY IN DIRECTORY"; return; }
     myDir[e.dir].push([e.name, v]); saveDir(); ev("dir-" + e.dir); ev("dir-" + e.name + "-" + v);
     s.edit = null; s.msg = "SAVED " + e.name + " " + v; SND.ack();
   }
@@ -279,7 +282,7 @@ function editLCD() {
   const e = s.edit, cells = e.buf.map((c, i) => `<b class="${i === e.pos ? "cur" : ""}">${c === " " ? "&nbsp;" : c}</b>`).join("");
   return `<div class="mt"><span>◀</span>${e.dir === "grp" ? "GROUP DIR" : "INDIVIDUAL DIR"} · ${e.step === "name" ? "NAME" : "MMSI"}<span>▶</span></div>
     ${e.step === "mmsi" ? `<div class="msg">${e.name}</div>` : ""}<div class="edit">${cells}</div>
-    <div class="ehelp">▲▼ lettera · ◀▶ sposta · ENTER salva · MENU annulla</div><div class="msg">${s.msg}</div>`;
+    <div class="ehelp">▲▼ letter · ◀▶ move · ENTER save · MENU cancel</div><div class="msg">${s.msg}</div>`;
 }
 const peerMMSI = name => net && (net.peers().find(c => c[0] === name) || [])[1];
 function send(d) {
@@ -328,7 +331,7 @@ function key(k) {
     else s.msg = "MMSI " + (net ? net.me().mmsi + " · " + net.me().name : "235899980");
     return draw();
   }
-  if (!s.on) { toast("La radio è spenta: premi ON/OFF"); return; }
+  if (!s.on) { toast("The radio is off: press ON/OFF"); return; }
   if (s.edit) { if (k === "16" || k === "hl" || k === "dw") return; editKey(k); return draw(); }
   if (s.menu) {
     const m = s.menu;
@@ -342,20 +345,20 @@ function key(k) {
   if (k === "up" || k === "down") { const i = CH.indexOf(s.ch); s.ch = CH[(i + (k === "up" ? 1 : CH.length - 1)) % CH.length] ?? 16; }
   else if (k === "16") { if (s.ch === 16) s.ch = s.prev; else { s.prev = s.ch; s.ch = 16; } }
   else if (k === "hl") s.hi = !s.hi;
-  else if (k === "dw") { s.dw = !s.dw; if (s.dw && s.ch === 16) s.msg = "DW: scegli un canale diverso dal 16"; }
+  else if (k === "dw") { s.dw = !s.dw; if (s.dw && s.ch === 16) s.msg = "DW: CHOOSE A CHANNEL OTHER THAN 16"; }
   else if (k === "menu") openMenu("main");
   else if (k === "ent" && s.pending && net) {
     const c = s.pending; s.pending = null; net.dsc({ kind:"ack", to:c.from, wch:c.wch });
     s.prev = s.ch; s.ch = c.wch; s.msg = "ACK SENT → " + c.name + " · CH " + pad(c.wch); addLog("TX ACK " + c.name);
   }
-  else if (k === "ent") s.msg = "ENTER: apri prima il MENU";
-  else if (k === "left" || k === "right") s.msg = "◀ ▶ cambiano schermata nel MENU DSC";
+  else if (k === "ent") s.msg = "ENTER: OPEN THE MENU FIRST";
+  else if (k === "left" || k === "right") s.msg = "◀ ▶ CHANGE SCREEN IN THE DSC MENU";
   draw();
 }
 
 function ptt(down) {
   audio();
-  if (!s.on) { if (down) toast("La radio è spenta"); return; }
+  if (!s.on) { if (down) toast("The radio is off"); return; }
   if (s.menu || s.edit) return;
   if (down && !s.tx) SND.pttDown(); else if (!down && s.tx) SND.pttUp();
   if (net) {
@@ -366,7 +369,7 @@ function ptt(down) {
   s.tx = down; draw();
   if (down || !mission || !mission.say || flags.has("say")) return;
   if (mission.say.when(s, flags)) showSay();
-  else toast("Non ancora: completa i passi prima della voce");
+  else toast("Not yet: complete the steps before the voice call");
 }
 
 /* ---- disegno ---- */
@@ -403,19 +406,19 @@ function goals() {
   if (!mission) { mel.innerHTML = '<p class="mute">Scegli una missione: la radio controlla da sola se fai i passi giusti. Oppure usala liberamente.</p>'; return; }
   const ok = mission.goals.map(g => g[1](s, flags));
   const done = ok.every(Boolean);
-  mel.querySelector(".gl").innerHTML = mission.goals.map((g, i) => `<div class="goal ${ok[i] ? "ok" : ""}"><i>${ok[i] ? "✓" : ""}</i><span>${g[0]}</span></div>`).join("");
+  mel.querySelector(".gl").innerHTML = mission.goals.map((g, i) => `<div class="goal ${ok[i] ? "ok" : ""}"><i>${ok[i] ? "✓" : ""}</i><span>${BI(g[0][0], g[0][1])}</span></div>`).join("");
   const fin = mel.querySelector(".fin");
-  if (done && !fin.innerHTML) { fin.innerHTML = '<p class="pass"><b>Missione completata.</b></p>'; onDone(mission.id); }
+  if (done && !fin.innerHTML) { fin.innerHTML = '<p class="pass"><b>Mission completed.</b> <span class="tr">' + (window.LANG === "en" ? "Missione completata." : "") + '</span></p>'; onDone(mission.id); }
 }
 
 function showSay() {
   sayOpen = true;
   const box = mel.querySelector(".say"), sy = mission.say;
   const order = sy.opts.map((t, i) => i).sort(() => Math.random() - .5);
-  box.innerHTML = '<h3>Che cosa dici?</h3><div class="opts">' + order.map(i => `<button class="opt" data-i="${i}">${sy.opts[i]}</button>`).join("") + '</div>';
+  box.innerHTML = '<h3>What do you say?</h3><div class="opts">' + order.map(i => `<button class="opt" data-i="${i}">${sy.opts[i]}</button>`).join("") + '</div>';
   box.querySelectorAll(".opt").forEach(b => b.onclick = () => {
     const i = +b.dataset.i;
-    if (i === sy.c) { b.classList.add("ok"); ev("say"); box.insertAdjacentHTML("beforeend", `<div class="why">${sy.why}</div>`); box.querySelectorAll(".opt").forEach(x => x.disabled = true); draw(); }
+    if (i === sy.c) { b.classList.add("ok"); ev("say"); box.insertAdjacentHTML("beforeend", `<div class="why">${BI(sy.why, sy.whye)}</div>`); box.querySelectorAll(".opt").forEach(x => x.disabled = true); draw(); }
     else { b.classList.add("ko"); b.disabled = true; }
   });
 }
@@ -429,7 +432,7 @@ function toast(t) {
 function start(id) {
   fresh(); mission = MISSIONS.find(m => m.id === id) || null;
   if (mission) {
-    mel.innerHTML = `<h3>${mission.t}</h3><p>${mission.d}</p><div class="gl"></div><div class="say"></div><div class="fin"></div>`;
+    mel.innerHTML = `<h3>${BI(mission.t, mission.te)}</h3><p>${BI(mission.d, mission.de)}</p><div class="gl"></div><div class="say"></div><div class="fin"></div>`;
     if (mission.start === "false") { s.on = true; s.vol = 5; s.sql = 3; s.hi = true; distressSent("UNDESIGNATED"); s.msg = "DISTRESS SENT · UNDESIGNATED · WAITING ACK"; }
   }
   draw();
@@ -438,26 +441,26 @@ function start(id) {
 function mount(root, missionBox, done) {
   el = root; mel = missionBox; onDone = done || onDone;
   el.innerHTML = `
-  <div class="rset"><div class="radio" aria-label="Radio VHF DSC Classe D simulata">
-    <div class="brand"><b>VHF DSC · CLASSE D</b><span>simulatore</span></div>
+  <div class="rset"><div class="radio" aria-label="Simulated VHF DSC Class D radio">
+    <div class="brand"><b>VHF DSC · CLASS D</b><span>simulator</span></div>
     <div class="lcd" aria-live="polite"></div>
     <div class="kpanel"><div class="keys">
-      <button class="key pw" data-k="pwr" aria-label="Accensione: ON/OFF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><small>ON/OFF</small><i class="led"></i></button>
-      <button class="key k16" data-k="16" aria-label="Canale 16 / 9">16/9</button>
-      <button class="key" data-k="hl" aria-label="Potenza alta o bassa">H/L</button>
+      <button class="key pw" data-k="pwr" aria-label="Power: ON/OFF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><small>ON/OFF</small><i class="led"></i></button>
+      <button class="key k16" data-k="16" aria-label="Channel 16 / 9">16/9</button>
+      <button class="key" data-k="hl" aria-label="High or low power">H/L</button>
       <button class="key" data-k="dw" aria-label="Dual Watch">DW</button>
     </div>
     <div class="kgroups">
-      <div class="kg kch"><span class="kcap">CANALE</span>
-        <button class="key" data-k="up" aria-label="Canale su (nel menu: voce sopra)">▲<small>CH +</small></button>
-        <button class="key" data-k="down" aria-label="Canale giù (nel menu: voce sotto)">▼<small>CH −</small></button>
+      <div class="kg kch"><span class="kcap">CHANNEL</span>
+        <button class="key" data-k="up" aria-label="Channel up (in the menu: item above)">▲<small>CH +</small></button>
+        <button class="key" data-k="down" aria-label="Channel down (in the menu: item below)">▼<small>CH −</small></button>
       </div>
-      <div class="kg kmenu"><span class="kcap">MENU DSC</span>
+      <div class="kg kmenu"><span class="kcap">DSC MENU</span>
         <button class="key mkey" data-k="menu">MENU</button>
         <div class="krow3">
-          <button class="key nav" data-k="left" aria-label="Freccia sinistra: schermata precedente del menu">◀<small>INDIETRO</small></button>
+          <button class="key nav" data-k="left" aria-label="Left arrow: previous menu screen">◀<small>BACK</small></button>
           <button class="key ent" data-k="ent">ENTER</button>
-          <button class="key nav" data-k="right" aria-label="Freccia destra: schermata successiva del menu">▶<small>AVANTI</small></button>
+          <button class="key nav" data-k="right" aria-label="Right arrow: next menu screen">▶<small>NEXT</small></button>
         </div>
       </div>
     </div></div>
@@ -468,17 +471,17 @@ function mount(root, missionBox, done) {
     <div class="dzwrap">
       <div class="dz">
         <div class="fill"></div>
-        <button class="btn-d" aria-label="Tieni premuto DISTRESS per 5 secondi">DISTRESS</button>
-        <button class="cover" aria-label="Coperchio di protezione: tocca per sollevarlo"><span class="hinge"></span><span class="lift">▲ SOLLEVA IL COPERCHIO</span></button>
+        <button class="btn-d" aria-label="Hold DISTRESS for 5 seconds">DISTRESS</button>
+        <button class="cover" aria-label="Protective cover: tap to lift it"><span class="hinge"></span><span class="lift">▲ LIFT THE COVER</span></button>
       </div>
-      <p class="dzhint">Il tasto DISTRESS è sotto un coperchio rosso a cerniera, come sulle radio vere.</p>
+      <p class="dzhint">The DISTRESS button is under a hinged red cover, as on real radios.</p>
     </div>
     </div>
     <div class="micwrap">
       <svg class="cord" viewBox="0 0 60 120" aria-hidden="true"><path d="M30 0 v8 c-14 4 14 8 0 12 c-14 4 14 8 0 12 c-14 4 14 8 0 12 c-14 4 14 8 0 12 c-14 4 14 8 0 12 c-14 4 14 8 0 12 v20" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/></svg>
-      <button class="ptt" aria-label="Microfono: tieni premuto il tasto PTT per parlare">
+      <button class="ptt" aria-label="Microphone: hold the PTT button to talk">
         <span class="pttkey">PTT</span>
-        <span class="mbody"><span class="grill"></span><span class="txled">TX</span><span class="mlab">tieni premuto per parlare</span></span>
+        <span class="mbody"><span class="grill"></span><span class="txled">TX</span><span class="mlab">hold to talk</span></span>
       </button>
     </div>
   </div>`;
@@ -487,11 +490,11 @@ function mount(root, missionBox, done) {
   el.querySelector("#r-sql").oninput = e => { audio(); s.sql = +e.target.value; draw(); };
   el.querySelector(".cover").onclick = () => { s.cover = true; draw(); };
   const fill = el.querySelector(".fill"), bd = el.querySelector(".btn-d");
-  const stop = () => { if (!hold) return; cancelAnimationFrame(hold.raf); if (!hold.done) { s.msg = s.on ? "Tieni premuto DISTRESS circa 5 secondi" : ""; draw(); } hold = null; fill.style.width = "0"; };
+  const stop = () => { if (!hold) return; cancelAnimationFrame(hold.raf); if (!hold.done) { s.msg = s.on ? "HOLD DISTRESS ABOUT 5 SECONDS" : ""; draw(); } hold = null; fill.style.width = "0"; };
   bd.addEventListener("pointerdown", e => {
     e.preventDefault(); audio();
-    if (!s.on) { toast("Accendi prima la radio"); return; }
-    if (s.alert) { toast("Allerta già inviata"); return; }
+    if (!s.on) { toast("Switch the radio on first"); return; }
+    if (s.alert) { toast("Alert already sent"); return; }
     s.menu = null; s.edit = null;
     hold = { t0: performance.now(), done:false };
     const step = () => {
@@ -526,7 +529,7 @@ function netIn(m) {
   if (m.type === "voice") {
     const hear = m.ch === s.ch || (s.dw && m.ch === 16);
     if (!hear) return;
-    if (s.tx) { addLog("PERSO " + nm + " (stavi trasmettendo)"); return; }   // simplex: chi trasmette non riceve
+    if (s.tx) { addLog("MISSED " + nm + " (YOU WERE TRANSMITTING)"); return; }   // simplex: chi trasmette non riceve
     s.rx = true; s.msg = "RX " + nm + " · CH " + pad(m.ch); addLog("RX VOICE " + nm + " CH " + pad(m.ch)); draw(); burst(180);
     setTimeout(() => net && net.play(m, s.vol / 10, () => { s.rx = false; burst(150); if (s.msg.startsWith("RX " + nm)) s.msg = ""; draw(); }), 160);
     return;
