@@ -125,13 +125,18 @@ const study = {
     ]}
   ],
   3: [
-    { h: "Setting up the radio", k: "Il set-up della radio", p: [
-      "1 Power on. 2 Volume, with the squelch open, loud enough over engine and wind.",
-      "3 Squelch: raise it just until the hiss disappears. Too much squelch cuts out weak signals.",
-      "4 Power: 1 W in port, 25 W at sea or in an emergency.",
-      "5 Channel: keep a listening watch on 16. 6 Microphone 2–5 cm from your mouth, press the PTT and speak clearly.",
-      "7 Check the GPS position and the UT time. 8 Dual Watch: you listen to 16 and another channel.",
-      "MMSI: entered once only in the DSC Setup menu; a mistake needs the supplier."
+    { h: "Setting up the radio", k: "Il set-up della radio", ol: true, p: [
+      "<b>Power on</b>: switch the radio on before anything else.",
+      "<b>Volume</b>: set it, with the squelch open, clearly audible over engine and wind.",
+      "<b>Squelch</b>: raise it just until the hiss disappears. Too much squelch cuts out weak signals.",
+      "<b>Power</b> (H/L): 1 W (Low) in port; 25 W (High) at sea or in an emergency.",
+      "<b>Channel</b>: change channel with ▲▼; the 16 key takes you back to 16, your listening watch.",
+      "<b>Microphone and PTT</b>: 2–5 cm from your mouth; press the PTT and speak clearly, without shouting.",
+      "<b>DSC position</b>: check that GPS, lat/long and UTC time are active.",
+      "<b>Dual Watch</b> (DW): you listen to channel 16 and one other channel together."
+    ], box: [
+      { tag: "DSC Setup", t: "MMSI code", col: "#d7261e",
+        intro: "Enter the DSC Setup menu and key in your 9-digit MMSI. <b>Warning:</b> you can enter it only once; a mistake needs service assistance." }
     ]},
     { h: "Phonetic alphabet and numbers", phon: true, p: [
       "Each digit is said on its own: 16 = One Six, never «sixteen».",
@@ -144,21 +149,42 @@ const study = {
       "Or bearing and distance from a known point: always «from» the point, true bearing. E.g. «180 degrees true from Plymouth Lighthouse, 1 mile»."
     ]},
     { h: "The channels", k: "I canali", chan: true, p: [
-      "The radio shows channel numbers, not frequencies. Same channel = same frequency.",
-      "International channels: 1–28 and 60–88. M (37) and M2: private channels of UK marinas and clubs.",
-      "Simplex: one frequency, one person talks at a time (e.g. 16, 72). Duplex: two frequencies, typical ship-to-shore (e.g. 80).",
-      "You cannot guess the VTS or marina channel: read it in the Pilot Book."
+      "The radio shows channel numbers, not frequencies. Same channel = same frequency = you can talk to each other.",
+      "International marine channels: 1–28 and 60–88, the same all over the world (ITU, Appendix 18).",
+      "Simplex: one frequency, one person talks at a time (e.g. 16, 72). Duplex: two frequencies, typical ship-to-shore.",
+      "You cannot guess the channel of the VTS, the marina or the local Coastguard: read it in the Pilot Book."
+    ], box: [
+      { tag: "Changes from country to country", t: "Example: United Kingdom", flag: "gb", col: "#1d4e89",
+        p: ["<b>67</b>: small craft safety, HM Coastguard working channel.",
+            "<b>62 · 63 · 64</b>: HM Coastguard MSI broadcasts.",
+            "<b>80</b>: marinas, duplex: two boats cannot talk on this channel.",
+            "<b>M (37) · M2</b>: private channels of marinas and clubs."] },
+      { tag: "Official list", t: "ITU Radio Regulations", col: "#0b6e8a",
+        intro: "The full list of marine VHF channels is in Appendix 18 of the ITU Radio Regulations (search the itu.int site for «Appendix 18 Radio Regulations»). Before you sail, check the national channels of the country you are in." }
     ]},
     { h: "Prowords", pw: true, p: [
       "«Over and out» does not exist: either Over, or Out.",
       "In maritime English «Repeat» is «Say again». No «I copy» or «Roger»."
     ]},
-    { h: "Calling on 16", k: "Chiamare sul 16", p: [
-      "Keep the message as short as possible, on low power: propose a working channel and repeat it.",
-      "Identify yourself in every transmission; the name is repeated up to three times only at the start.",
+    { h: "Routine call on channel 16", k: "Routine call", p: [
+      "Select channel 16, on low power (1 W).",
+      "Call: the other station's name (up to three times), «this is», your name (up to three times), «Over».",
+      "The station answering proposes a working channel; the caller repeats it. Then you both switch to it and leave 16 free.",
+      "Keep the message as short as possible; identify yourself in every transmission; end with «Out».",
       "No answer? Check channel, volume, squelch and power; listen; try again after a pause.",
-      "Not sure they are calling you? «Station calling, this is … Say again your identity, over.»",
-      "Radio check: with a marina or another boat, not with the Coastguard."
+      "Not sure they are calling you? «Station calling, this is … Say again your identity, over.»"
+    ], box: [
+      { tag: "Ship to ship · channels 06, 08, 72, 77", t: "Dialogue between two boats", col: "#1d4e89", d: [["SPY", "Hideaway, Hideaway this is Spy, Spy. Over."], ["HIDEAWAY", "Spy, this is Hideaway. Go to channel seven two. Over."], ["SPY", "Hideaway, Spy. Going to channel seven two."], ["", "16 → 72"], ["HIDEAWAY", "Spy, this is Hideaway on seven two. Over."], ["SPY", "Hideaway, Spy, what is your present position? Over."], ["HIDEAWAY", "Spy, Hideaway, we are approximately one mile south east of Brambleby Point. Over."], ["SPY", "Hideaway, Spy, where are you spending the night? Over."], ["HIDEAWAY", "Spy, Hideaway, we are going to anchor at Cutter Cove. Over."], ["SPY", "Hideaway, Spy, may we raft up alongside you? Over."], ["HIDEAWAY", "Spy, Hideaway. With pleasure. See you there. Out."]] },
+      { tag: "Marina · channel from the Pilot Book", t: "Berthing request", col: "#0b6e8a", d: [["HIDEAWAY", "Haven Marina, this is Hideaway, over."], ["MARINA", "Hideaway, this is Haven Marina. Go ahead, over."], ["HIDEAWAY", "Haven Marina, this is Hideaway, a 12-metre yacht, four persons. Request a berth tonight, ETA 1500, over."], ["MARINA", "Hideaway, this is Haven Marina. Berth C14 (Charlie one four), port side. Out."]],
+        intro: "Call the marina by voice, on its own channel: each marina has its own, given in the Pilot Book and on the marina's website." },
+      { tag: "Radio check", t: "Radio check", col: "#1b6e36", d: [["HIDEAWAY", "Haven Marina, this is Hideaway. Radio check, over."], ["MARINA", "Hideaway, this is Haven Marina. Received loud and clear."], ["HIDEAWAY", "Out."]],
+        intro: "Ask a marina or another boat, not the Coastguard." },
+      { tag: "Port traffic (VTS) · channels 11, 12, 14", t: "Entering port", col: "#4f2a7d", d: [["HIDEAWAY", "Bayport Harbour Control, this is Hideaway, over."], ["VTS", "Hideaway, this is Bayport Harbour Control. Go ahead, over."], ["HIDEAWAY", "Hideaway is a 12-metre yacht inbound, request permission to enter, over."], ["VTS", "Hideaway, this is Bayport Harbour Control. Permission granted. Use the Small Boat Channel on port side of the main entrance. Out."]],
+        intro: "The VTS channel is in the Pilot Book, under the entry for the port. Example: Bayport Harbour Control, channel 11." },
+      { tag: "Ship traffic · channel 13", t: "Bridge to bridge", col: "#b85d00", d: [["HIDEAWAY", "Large ship ahead, this is yacht Hideaway. I intend to pass astern of you, over."], ["SHIP", "Yacht Hideaway, this is the large ship ahead. Received. Pass astern of me, I am keeping my course. Over."], ["HIDEAWAY", "Passing astern of you, Hideaway. Thank you. Out."]],
+        intro: "Channel 13 is for agreements between ships on the safety of navigation." },
+      { tag: "The night that changed the sea", t: "Titanic, 1912", col: "#d7261e",
+        intro: "The Carpathia, 58 miles away, still had her operator at the headphones: she heard the SOS and saved about 700 people. The Californian, a few miles away, had switched her radio off. <b>The lesson:</b> a radio that is switched off saves nobody; at sea always keep a listening watch on 16." }
     ]}
   ],
   4: [
@@ -179,6 +205,15 @@ const study = {
       "Boat: MID + 6 digits. Group: 0 + MID. Coast station: 00 + MID (for example 002320011).",
       "DSC handheld: its own number or the same as the fixed radio, depending on your national authority (UK: 2359xxxxx).",
       "On many Class D radios your own MMSI can be entered only once. To look up an MMSI: the ITU MARS database."
+   
+    ], box: [
+      { tag: "MID", t: "MMSI numbers", col: "#1d4e89",
+        intro: "MID = Maritime Identification Digits: the first three digits of an MMSI. They identify the country of the flag (ITU list of MIDs).",
+        p: ["<b>Boat</b><br><span class=\"mmd\">M I D X X X X X X</span>", "<b>Group of boats</b><br><span class=\"mmd\">0 M I D X X X X X</span>", "<b>Coast station</b><br><span class=\"mmd\">0 0 M I D X X X X</span>", "<b>DSC handheld</b><br><span class=\"mmd\">M I D X X X X X X</span><br>(own number or the same as the fixed radio, depending on your national authority)"] },
+      { tag: "Warning", t: "Entered only once", col: "#d7261e",
+        intro: "On many Class D radios your own MMSI can be entered only once; to correct or reset it you may need the supplier." },
+      { tag: "Did you know?", t: "Looking up an MMSI in the MARS database", col: "#0b6e8a",
+        intro: "The ITU publishes the MARS database (Maritime mobile Access and Retrieval System): open the page itu.int/en/ITU-R/terrestrial/mars and search for the station by MMSI, name or call sign." }
     ]}
   ],
   5: [
@@ -340,16 +375,14 @@ const phonetic = [
 const digits = ["Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"];
 
 const channels = [
-  ["16", "Distress, urgency, safety and calling. High power. 156.800 MHz"],
+  ["16", "Distress, urgency, safety and calling. 156.800 MHz"],
   ["70", "DSC only: never for voice"],
   ["06 · 08 · 72 · 77", "Ship to ship, simplex, low power"],
-  ["11 · 12 · 14", "Port operations and VTS: check the Pilot Book"],
   ["13", "Navigational safety ship to ship (bridge to bridge)"],
+  ["11 · 12 · 14", "Port operations and VTS: check the Pilot Book"],
   ["15 · 17", "On-board communications, 1 W"],
-  ["62 · 63 · 64", "HM Coastguard MSI broadcasts (UK)"],
-  ["67", "UK small craft safety, HM Coastguard working channel"],
-  ["80", "UK marinas, duplex: two boats cannot talk on this channel"],
-  ["M (37) · M2", "UK marinas and clubs, private channels"]
+  ["Marinas", "Each marina has its own channel: check the Pilot Book"],
+  ["Coastguard", "Call on 16, then the local working channel (67 in the UK)"]
 ];
 
 const prowords = [

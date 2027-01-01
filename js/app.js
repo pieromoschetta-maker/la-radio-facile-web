@@ -29,7 +29,7 @@ const trio = (a = "", b = "", c = "", big = false) => `<div class="trio${big ? "
   ${trioCard("id", T("Identità","Identity"), "Call sign · MMSI", c || T("Assegnati alla barca con la licenza.","Assigned to the boat with the licence."))}</div>`;
 const flagRow = (n = 14) => `<span class="flagrow">${CTY.slice(0, n).map(c => FL(c.code)).join("")}</span>`;
 /* riquadri delle schede (come nel libro) */
-const sbox = x => `<div class="sbox" style="--bc:${x.col || "var(--sea)"}">${x.tag ? `<span class="stag">${x.tag}</span>` : ""}<div class="sbh">${x.flag ? FL(x.flag === "gb" ? "UK" : x.flag.toUpperCase(), "big") : ""}<div><h4>${x.t}</h4>${x.s ? `<span class="ssub">${x.s}</span>` : ""}</div></div>${x.intro ? `<p>${x.intro}</p>` : ""}${x.p ? `<ul>${x.p.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}</div>`;
+const sbox = x => `<div class="sbox" style="--bc:${x.col || "var(--sea)"}">${x.tag ? `<span class="stag">${x.tag}</span>` : ""}<div class="sbh">${x.flag ? FL(x.flag === "gb" ? "UK" : x.flag.toUpperCase(), "big") : ""}<div><h4>${x.t}</h4>${x.s ? `<span class="ssub">${x.s}</span>` : ""}</div></div>${x.intro ? `<p>${x.intro}</p>` : ""}${x.p ? `<ul>${x.p.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}${x.d ? `<div class="dlg">${x.d.map(([w, t]) => w ? `<p><b>${w}:</b> ${t}</p>` : `<p class="sw">${T("Entrambe passano dal canale","Both switch from channel")} <i>${t.replace("→", `</i> ${T("al canale","to channel")} <i>`)}</i></p>`).join("")}</div>` : ""}</div>`;
 const DOCS = () => sbox({ tag: T("Attenzione","Careful"), t: T("Due documenti, due cose diverse","Two documents, two different things"), col: "#b85d00",
   p: [T("La <b>licenza di stazione</b> appartiene alla barca: le dà un call sign e un MMSI.","The <b>ship station licence</b> belongs to the boat: it gives the boat a call sign and an MMSI."),
       T("Il <b>certificato dell'operatore</b> appartiene a te.","The <b>operator certificate</b> belongs to you.")] }) + trio();
@@ -66,7 +66,6 @@ const FIG = {
   "Il set-up della radio": ["setup", "Comandi della radio VHF-DSC", "The controls of the VHF-DSC radio"],
   "La posizione": ["rilevamento", "Stessa barca: rilevamento dal faro e coordinate", "The bearing is taken from the lighthouse to the boat"],
   "I canali": ["simplex", "Simplex: una frequenza. Duplex: due frequenze", "Simplex: one frequency. Duplex: two frequencies"],
-  "Chiamare sul 16": ["marina", "Ogni marina ha il suo canale: lo trovi sul portolano", "Every marina has its own channel: you find it in the Pilot Book"],
   "GMDSS in breve": ["gmdss-schema", "Due mezzi indipendenti per dare l'allarme", "Two independent means of raising the alarm"],
   "DSC: Digital Selective Calling": ["dsc-menu", "Il menu DSC: scegli il tipo di chiamata", "The DSC menu: choose the call type"],
   "MMSI: Maritime Mobile Service Identity": ["mmsi", "Le prime tre cifre (MID) indicano lo Stato", "The first three digits (MID) show the country"],
@@ -239,7 +238,7 @@ function chapter(n) {
     ${pre ? fig(pre) : ""}${pre && b.box ? sbox(b.box[0]) : ""}
     ${fig(f)}
     ${b.docs ? DOCS() : ""}
-    ${b.ol ? `<ol class="cmd">${first.map(t => `<li>${t}</li>`).join("")}</ol>` : `<ul class="pts">${first.map(point).join("")}</ul>`}
+    ${b.ol ? `<ol class="cmd">${first.map(t => `<li><span>${t}</span></li>`).join("")}</ol>` : `<ul class="pts">${first.map(point).join("")}</ul>`}
     ${rest.length ? `<details class="more"><summary>${rest.length === 1 ? T("Un altro punto","One more point") : T("Altri " + rest.length + " punti", rest.length + " more points")}</summary><ul class="pts">${rest.map(point).join("")}</ul></details>` : ""}
     ${(b.box || []).slice(pre ? 1 : 0).map(sbox).join("")}
     ${ex ? fig(ex, "small") : ""}

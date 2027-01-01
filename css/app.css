@@ -664,3 +664,9 @@ ol.cmd li{counter-increment:c;display:flex;gap:10px;align-items:flex-start;paddi
 ol.cmd li::before{content:counter(c);flex:none;width:26px;height:26px;border-radius:50%;background:var(--ko);color:#fff;font:700 14px/26px var(--fc);text-align:center}
 .tcard p{font:400 15px/1.45 var(--f);letter-spacing:0;text-transform:none}
 .ctyh img.flag.hero{flex:none;background:none;padding:0;margin:0;border:0;max-width:none}
+.sbox .dlg{background:#0f2a44;color:#e8f1f8;border-radius:10px;padding:10px 12px;margin-top:10px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.sbox .dlg p{margin:4px 0}
+.sbox .dlg b{color:#7fd0ff}
+.sbox .dlg .sw{font-family:var(--f);font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#ffcf99;margin:8px 0}
+.sbox .dlg .sw i{font-style:normal;background:#ff7a1a;color:#fff;border-radius:99px;padding:1px 8px;font-weight:700}
+.sbox .mmd{display:inline-block;font:700 17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;background:#0f2a44;color:#fff;padding:3px 10px;border-radius:6px;margin:3px 0}
