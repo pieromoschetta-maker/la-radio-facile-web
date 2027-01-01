@@ -128,6 +128,7 @@ const MISSIONS = [
 const BI = (it, en) => window.T2 ? window.T2(it, en) : en;
 
 let net = null; /* radio online (js/online.js) */
+let held = false, pttGlobal = false; /* il dito è sul PTT */
 let s, flags, mission, timers = [], hold = null, ctx = null, noise = null, el, mel, sayOpen = false, onDone = () => {};
 
 function fresh() {
@@ -256,6 +257,17 @@ function enter() {
 }
 /* ---- inserimento nome e MMSI con le frecce, come sulle radio vere ---- */
 const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ", NUM = "0123456789";
+/* 8. la posizione della propria barca: la stessa sul display, nell'allerta DSC e nella risposta a una richiesta */
+const MY_POS = ["50°47.5N", "001°06.2W"];
+const myPos = () => net ? fakePos(net.me().name) : MY_POS;
+/* 9. forza del segnale ricevuto (1–9) in base alla distanza tra le due barche: lo squelch alto blocca i segnali deboli */
+function dmin(p) { const m = String(p || "").match(/(\d+)°(\d+(?:\.\d+)?)([NS])\s+(\d+)°(\d+(?:\.\d+)?)([EW])/); if (!m) return null; return [(+m[1] * 60 + +m[2]) * (m[3] === "S" ? -1 : 1), (+m[4] * 60 + +m[5]) * (m[6] === "W" ? -1 : 1)]; }
+function signal(fromPos) {
+  const a = dmin(fromPos), b = dmin(myPos().join(" "));
+  if (!a || !b) return 9;                                   // stazione costiera o posizione sconosciuta: segnale forte
+  const dLat = a[0] - b[0], dLon = (a[1] - b[1]) * Math.cos(50.8 * Math.PI / 180), nm = Math.hypot(dLat, dLon);
+  return Math.max(1, Math.min(9, Math.round(9 - nm * 0.6)));
+}
 function fakePos(n) { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 997; return [`50°${pad(40 + h % 9)}.${h % 10}N`, `001°${pad(h % 20)}.${(h >> 2) % 10}W`]; }
 function startEdit(dir) { s.edit = { dir, step:"name", buf:["A"], pos:0, name:"" }; s.menu = null; }
 function editKey(k) {
@@ -308,6 +320,7 @@ function send(d) {
     return;
   }
   const who = d.to, tag = (d.type === "grp" ? "grp-" : "ind-" + who + "-") + d.cat + "-" + d.wch;
+  if (net && d.type === "grp") { const g = GRP().find(c => c[0] === who); if (g) net.dsc({ kind:"grp", group:g[1], groupName:g[0], cat:d.cat, wch:d.wch }); }
   ev(tag); s.msg = "CALLING " + who + "…"; (d.type === "grp" ? SND.grp : SND.ind)(); addLog("TX " + (d.type === "grp" ? "GROUP " : "IND ") + who + " " + d.cat);
   if (d.type === "grp") { later(() => { s.msg = "GROUP CALL SENT · CH " + pad(d.wch); s.ch = d.wch; draw(); }, 1200); return; }
   later(() => { if (!s.on) return; ev("ack-ind"); SND.ack(); addLog("RX ACK " + who); s.msg = "ACK " + who + " · ABLE · CH " + pad(d.wch); s.prev = s.ch; s.ch = d.wch; draw(); }, 1800);
@@ -315,9 +328,15 @@ function send(d) {
 
 /* ---- distress ---- */
 function distressSent(nat) {
-  s.alert = { acked:false }; s.prev = s.ch; s.ch = 16; s.hi = true; s.menu = null; ev("distress");
+  s.alert = { acked:false, nat }; s.prev = s.ch; s.ch = 16; s.hi = true; s.menu = null; ev("distress");
   s.msg = "DISTRESS SENT · " + nat + " · WAITING ACK"; SND.distress(); addLog("TX DISTRESS " + nat);
-  if (net) { net.dsc({ kind:"distress", nature:nat, pos:"50°47.5N 001°06.2W" }); return; }  // online: risponde una persona, non il simulatore
+  if (net) {   // online: conferma la Guardia Costiera (la console dell'istruttore), non il simulatore
+    net.dsc({ kind:"distress", nature:nat, pos:myPos().join(" ") });
+    /* come le radio vere: senza conferma l'allerta si ripete da sola ogni 4 minuti circa */
+    const a = s.alert, again = () => { if (!net || !s.on || s.alert !== a || a.acked) return; net.dsc({ kind:"distress", nature:nat, pos:myPos().join(" "), repeat:true }); SND.distress(); addLog("TX DISTRESS (REPEAT) " + nat); s.msg = "DISTRESS REPEATED · " + nat + " · WAITING ACK"; draw(); a.t = setTimeout(again, 240000); };
+    a.t = setTimeout(again, 240000);
+    return;
+  }
   const wait = mission && mission.start === "false" ? 30000 : 7000;
   later(() => { if (!s.on || !s.alert) return; s.alert.acked = true; ev("ack-distress"); SND.dack(); addLog("RX DISTRESS ACK"); s.msg = "DISTRESS ACK · 002320011 COASTGUARD"; draw(); }, wait);
 }
@@ -327,7 +346,7 @@ function key(k) {
   audio(); SND.click();
   if (k === "pwr") {
     s.on = !s.on; s.menu = null; s.edit = null; s.tx = false;
-    if (!s.on) { if (s.alert && !s.alert.acked) ev("off-after-distress"); s.alert = null; s.msg = ""; s.cover = false; }
+    if (!s.on) { if (s.alert) { ev("off-after-distress"); clearTimeout(s.alert.t); } s.alert = null; stopRxAlarm(); s.rxDistress = null; s.pending = null; s.pendingGrp = null; s.msg = ""; s.cover = false; }
     else s.msg = "MMSI " + (net ? net.me().mmsi + " · " + net.me().name : "235899980");
     return draw();
   }
@@ -347,6 +366,14 @@ function key(k) {
   else if (k === "hl") s.hi = !s.hi;
   else if (k === "dw") { s.dw = !s.dw; if (s.dw && s.ch === 16) s.msg = "DW: CHOOSE A CHANNEL OTHER THAN 16"; }
   else if (k === "menu") openMenu("main");
+  else if (k === "ent" && s.rxDistress) {
+    const d = s.rxDistress; s.rxDistress = null; stopRxAlarm(); s.prev = s.ch; s.ch = 16;
+    s.msg = `DISTRESS ${d.name} ACCEPTED · LISTEN ON CH 16`; addLog("ACCEPT DISTRESS " + d.name);
+  }
+  else if (k === "ent" && s.pendingGrp) {
+    const g = s.pendingGrp; s.pendingGrp = null; s.prev = s.ch; s.ch = g.wch;
+    s.msg = `GROUP CALL ACCEPTED · ${g.group} · CH ${pad(g.wch)}`; addLog("ACCEPT GROUP " + g.name);
+  }
   else if (k === "ent" && s.pending && net) {
     const c = s.pending; s.pending = null; net.dsc({ kind:"ack", to:c.from, wch:c.wch });
     s.prev = s.ch; s.ch = c.wch; s.msg = "ACK SENT → " + c.name + " · CH " + pad(c.wch); addLog("TX ACK " + c.name);
@@ -384,12 +411,12 @@ function lcd() {
     const TT = { main:"MENU", dsc:"DSC CALL", ind:"INDIVIDUAL", grp:"GROUP", posreq:"POSITION REQUEST", cat:"CATEGORY", chan:"WORK CHANNEL", all:"ALL SHIPS", nat:"DISTRESS NATURE", send:"CONFIRM", setup:"DSC SETUP", test:"TEST CALL", log:"CALL LOG", idir:"INDIVIDUAL DIR", gdir:"GROUP DIR", entry:"ENTRY" };
     return r1 + `<div class="mt"><span>${m.back ? "◀" : "·"}</span>${TT[m.kind] || ""}<span>▶</span></div>` + '<div class="menu">' + m.items.slice(st, st + 4).map((t, j) => `<div class="${st + j === m.i ? "sel" : ""}">${st + j === m.i ? "▶ " : ""}${t}</div>`).join("") + "</div>";
   }
-  return r1 + `<div class="mid"><div class="ch">${pad(s.ch)}</div><div class="pos">LAT 50°47.5N<br>LON 001°06.2W<br>UT ${s.utc}</div></div><div class="msg">${s.msg}</div>`;
+  return r1 + `<div class="mid"><div class="ch">${pad(s.ch)}</div><div class="pos">LAT ${myPos()[0]}<br>LON ${myPos()[1]}<br>UT ${s.utc}</div></div><div class="msg">${s.msg}</div>`;
 }
 function draw() {
   if (!el) return;
   const L = el.querySelector(".lcd");
-  L.className = "lcd" + (s.on ? "" : " off") + (s.alert && !s.alert.acked && s.on ? " alarm" : "");
+  L.className = "lcd" + (s.on ? "" : " off") + (((s.alert && !s.alert.acked) || s.rxDistress) && s.on ? " alarm" : "");
   L.innerHTML = lcd();
   el.querySelector('[data-k="pwr"]').classList.toggle("lit", s.on);
   el.querySelector('[data-k="hl"]').classList.toggle("on", s.on && s.hi);
@@ -509,19 +536,35 @@ function mount(root, missionBox, done) {
     hold.raf = requestAnimationFrame(step);
   });
   ["pointerup","pointerleave","pointercancel"].forEach(x => bd.addEventListener(x, stop));
+  /* PTT: resta premuto finché il dito non si alza davvero. Su Android la pressione lunga può generare
+     pointercancel o il menu contestuale: non chiudono la trasmissione, la chiudono solo il rilascio
+     (pointerup, touchend, mouseup, tasto) o l'app che va in secondo piano. */
   const p = el.querySelector(".ptt");
-  p.addEventListener("pointerdown", e => { e.preventDefault(); try { p.setPointerCapture(e.pointerId); } catch (x) {} ptt(true); });
+  const up = () => { if (!held) return; held = false; if (s.tx) ptt(false); };
+  p.addEventListener("pointerdown", e => { e.preventDefault(); try { p.setPointerCapture(e.pointerId); } catch (x) {} held = true; ptt(true); });
+  p.addEventListener("touchstart", e => { e.preventDefault(); if (!held) { held = true; ptt(true); } }, { passive: false });
   p.addEventListener("contextmenu", e => e.preventDefault());
-  ["pointerup","pointercancel"].forEach(x => p.addEventListener(x, () => s.tx && ptt(false)));
-  p.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); ptt(true); } });
-  p.addEventListener("keyup", e => { if ((e.key === " " || e.key === "Enter") && s.tx) ptt(false); });
-  p.addEventListener("pointerleave", () => { if (s.tx) ptt(false); });
+  el.addEventListener("contextmenu", e => { if (e.target.closest(".ptt,.key,.btn-d,.cover")) e.preventDefault(); });
+  if (!pttGlobal) {
+    pttGlobal = true;
+    document.addEventListener("pointerup", () => up(), true);
+    document.addEventListener("mouseup", () => up(), true);
+    document.addEventListener("touchend", e => { if (!e.touches.length) up(); }, true);
+    document.addEventListener("touchcancel", e => { if (!e.touches.length) up(); }, true);
+    window.addEventListener("blur", () => up());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
+  }
+  p.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); held = true; ptt(true); } });
+  p.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") up(); });
   start(mission ? mission.id : null);
 }
 
 function stopAudio() { if (noise) noise.gain.value = 0; }
 
 /* ---- messaggi dagli altri simulatori ---- */
+let rxAlarm = null;
+function startRxAlarm() { stopRxAlarm(); SND.distress(); rxAlarm = setInterval(() => { if (!s.on || !s.rxDistress) return stopRxAlarm(); SND.distress(); }, 3600); }
+function stopRxAlarm() { clearInterval(rxAlarm); rxAlarm = null; }
 function burst(ms) { if (!noise || !s.on) return; noise.gain.setTargetAtTime(s.vol / 10 * .12, ctx.currentTime, .01); setTimeout(sound, ms); }
 function netIn(m) {
   if (!s || !s.on || !net) return;
@@ -529,6 +572,8 @@ function netIn(m) {
   if (m.type === "voice") {
     const hear = m.ch === s.ch || (s.dw && m.ch === 16);
     if (!hear) return;
+    const sig = signal(m.pos);
+    if (s.sql > sig) { addLog("SQL " + s.sql + " · WEAK SIGNAL " + nm + " (" + sig + ")"); return; }   // squelch chiuso: non si sente niente
     if (s.tx) { addLog("MISSED " + nm + " (YOU WERE TRANSMITTING)"); return; }   // simplex: chi trasmette non riceve
     s.rx = true; s.msg = "RX " + nm + " · CH " + pad(m.ch); addLog("RX VOICE " + nm + " CH " + pad(m.ch)); draw(); burst(180);
     setTimeout(() => net && net.play(m, s.vol / 10, () => { s.rx = false; burst(150); if (s.msg.startsWith("RX " + nm)) s.msg = ""; draw(); }), 160);
@@ -540,20 +585,36 @@ function netIn(m) {
     case "ind": s.pending = { from:m.from, name:nm, wch:m.wch }; SND.ind(); setTimeout(SND.ind, 700); s.menu = null;
       s.msg = `DSC ${m.cat} FROM ${nm} ${m.from} · CH ${pad(m.wch)} · ENTER = ACK`; addLog("RX IND " + nm + " " + m.cat); break;
     case "ack": SND.ack(); s.prev = s.ch; s.ch = m.wch; s.msg = "ACK " + nm + " · ABLE · CH " + pad(m.wch); addLog("RX ACK " + nm); break;
-    case "posreq": { const [la, lo] = fakePos(net.me().name); net.dsc({ kind:"pos", to:m.from, pos:la + " " + lo }); s.msg = "POS SENT → " + nm; addLog("RX POS REQ " + nm); break; }
+    case "posreq": { const [la, lo] = myPos(); net.dsc({ kind:"pos", to:m.from, pos:la + " " + lo }); s.msg = "POS SENT → " + nm; addLog("RX POS REQ " + nm); break; }
     case "pos": SND.ack(); s.msg = `POS ${nm}: ${m.pos} · UT ${s.utc}`; addLog("RX POS " + nm); break;
     case "all": (m.cat === "URGENCY" ? SND.urgency : SND.safety)(); s.prev = s.ch; s.ch = 16; s.menu = null; s.msg = `DSC ${m.cat} ALL SHIPS FROM ${nm} · CH 16`; addLog("RX " + m.cat + " " + nm); break;
     case "dack":
-      if (m.about === meM && s.alert) { s.alert.acked = true; ev("ack-distress"); SND.dack(); s.msg = "DISTRESS ACK · " + m.from + " " + nm; addLog("RX DISTRESS ACK " + nm); }
-      else { SND.dack(); s.msg = `DISTRESS ACK ${nm} → ${m.aboutName || m.about}`; addLog("RX DISTRESS ACK " + nm); }
+      if (m.about === meM && s.alert) { s.alert.acked = true; clearTimeout(s.alert.t); ev("ack-distress"); SND.dack(); s.msg = "DISTRESS ACK · " + m.from + " " + nm + " · CH 16"; addLog("RX DISTRESS ACK " + nm); }
+      else {
+        SND.dack(); addLog("RX DISTRESS ACK " + nm + " → " + (m.aboutName || m.about));
+        /* la Guardia Costiera ha confermato: l'allarme ricevuto si ferma da solo */
+        if (s.rxDistress && s.rxDistress.from === m.about) { s.rxDistress = null; stopRxAlarm(); }
+        s.msg = `DISTRESS ACK ${nm} → ${m.aboutName || m.about} · CH 16`;
+      }
       break;
-    case "distress": SND.distress(); s.prev = s.ch; s.ch = 16; s.menu = null; s.msg = `DISTRESS FROM ${nm} ${m.from} · ${m.nature} · ${m.pos} · CH 16`; addLog("RX DISTRESS " + nm); break;
+    case "distress":
+      /* allarme ricevuto: suona finché non lo accetti con ENTER (la Classe D non conferma via DSC) */
+      s.rxDistress = { from:m.from, name:nm, nature:m.nature, pos:m.pos }; startRxAlarm();
+      s.prev = s.ch; s.ch = 16; s.menu = null; s.edit = null;
+      s.msg = `DISTRESS FROM ${nm} ${m.from} · ${m.nature} · ${m.pos} · ENTER = ACCEPT`; addLog("RX DISTRESS " + nm + (m.repeat ? " (REPEAT)" : "")); break;
+    case "grp": {
+      const g = GRP().find(c => c[1] === m.group); if (!g) return;   // non sono in quel gruppo
+      s.pendingGrp = { from:m.from, name:nm, group:g[0], wch:m.wch }; SND.grp(); setTimeout(SND.grp, 900); s.menu = null;
+      s.msg = `DSC GROUP ${m.cat} FROM ${nm} · ${g[0]} · CH ${pad(m.wch)} · ENTER = ACCEPT`; addLog("RX GROUP " + nm + " " + g[0] + " " + m.cat); break;
+    }
   }
   draw();
 }
 function setNet(n) { net = n; if (n) { const wasOn = s && s.on; mission = null; fresh(); if (wasOn) { s.on = true; s.msg = "MMSI " + n.me().mmsi + " · " + n.me().name; } if (mel) mel.innerHTML = ""; s.myName = n.me().name; s.myMmsi = n.me().mmsi; } draw(); }
-function pttRelease() { if (s && s.tx) ptt(false); }
+function pttRelease() { held = false; if (s && s.tx) ptt(false); }
+const pttHeld = () => held;
 
 const audioCtx = () => { audio(); return ctx; };
-return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, toast, audioCtx };
+function lcdMsg(t) { if (!s || !s.on) return; s.msg = t; addLog(t); draw(); }
+return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, pttHeld, toast, audioCtx, lcdMsg, myPos };
 })();

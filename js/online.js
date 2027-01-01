@@ -8,49 +8,112 @@ const MAX_SEC = 20, MAX_BYTES = 200000;
 let sb = null, ch = null, me = null, peers = [], onState = () => {}, stream = null, rec = null, chunks = [], recT = 0, playing = null;
 
 /* chi usa il collegamento: la radio dell'allievo (predefinito) o la console dell'istruttore */
-const RADIO_HOOKS = { netIn: m => Radio.netIn(m), setNet: n => Radio.setNet(n), toast: t => Radio.toast(t), release: () => Radio.pttRelease(), audioCtx: () => Radio.audioCtx && Radio.audioCtx() };
+const RADIO_HOOKS = { netIn: m => Radio.netIn(m), setNet: n => Radio.setNet(n), toast: t => Radio.toast(t), release: () => Radio.pttRelease(), held: () => Radio.pttHeld(), pos: () => Radio.myPos ? Radio.myPos().join(" ") : "", lcd: t => Radio.lcdMsg(t), audioCtx: () => Radio.audioCtx && Radio.audioCtx() };
+const TT = (it, en) => window.T ? window.T(it, en) : en;
 let H = RADIO_HOOKS;
 const ready = () => !!(SUPA_URL && window.supabase);
 
+/* Collegamento alla stanza. Se la connessione cade, avvisa e riprova da solo (1, 2, 4, 8, 15 s…);
+   dopo circa 2 minuti senza successo si arrende e chiede di rientrare. */
+let rejoinT = null, tries = 0, leaving = false, myId = "", joinedAt = 0;
+const GIVE_UP = 12;
+const same = (a, b) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
+function allMetas() { const st = ch ? ch.presenceState() : {}; return Object.values(st).flat().filter(Boolean); }
+/* chi è entrato prima resta; chi arriva dopo con lo stesso MMSI o lo stesso nome viene fermato */
+function conflict() {
+  if (!me) return "";
+  const older = allMetas().filter(p => p.id !== myId && (p.at < me.at || (p.at === me.at && p.id < myId)));
+  if (older.some(p => p.mmsi === me.mmsi)) return TT(`Nella stanza c'è già una radio con l'MMSI ${me.mmsi}. Usa un altro MMSI.`, `There is already a radio with MMSI ${me.mmsi} in this room. Use another MMSI.`);
+  if (older.some(p => same(p.name, me.name))) return TT(`Nella stanza c'è già una barca di nome ${me.name}. Scegli un altro nome.`, `There is already a boat called ${me.name} in this room. Choose another name.`);
+  return "";
+}
+function makeChannel(onSub) {
+  const c = sb.channel("radio-" + me.room, { config: { broadcast: { self: false, ack: true }, presence: { key: me.mmsi + "-" + myId } } });
+  c.on("broadcast", { event: "msg" }, ({ payload }) => { if (c === ch && payload && payload.from !== me.mmsi) H.netIn(payload); });
+  c.on("presence", { event: "sync" }, () => {
+    if (c !== ch || !me) return;
+    const bad = conflict();
+    if (bad && joinedAt) { const cb = onState; leave().then(() => cb({ status: "err", msg: bad })); return; }
+    const seen = new Set();
+    peers = allMetas().filter(p => p.id !== myId && !seen.has(p.mmsi) && seen.add(p.mmsi)).map(p => [p.name, p.mmsi, p.role || "boat"]);
+    onState({ status: rejoinT ? "reconnecting" : "on", peers });
+    if (c._synced) c._synced();
+  });
+  c.subscribe(st => { if (c === ch) onSub(st); });
+  return c;
+}
 async function join(room, name, mmsi, stateCb, hooks, role) {
   if (!ready()) throw new Error("The online radio is not set up yet.");
-  onState = stateCb || onState;
   if (!sb) sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: false }, realtime: { params: { eventsPerSecond: 10 } } });
   await leave();
+  onState = stateCb || onState;
+  leaving = false; tries = 0; joinedAt = 0;
   H = Object.assign({}, RADIO_HOOKS, hooks || {});
-  me = { name, mmsi, room, role: role || "boat" };
-  ch = sb.channel("radio-" + room, { config: { broadcast: { self: false, ack: true }, presence: { key: mmsi } } });
-  ch.on("broadcast", { event: "msg" }, ({ payload }) => { if (payload && payload.from !== mmsi) H.netIn(payload); });
-  ch.on("presence", { event: "sync" }, () => {
-    const st = ch.presenceState();
-    peers = Object.values(st).map(a => a[0]).filter(p => p && p.mmsi !== mmsi).map(p => [p.name, p.mmsi, p.role || "boat"]);
-    onState({ status: "on", peers });
-  });
+  myId = Math.random().toString(36).slice(2, 10);
+  me = { name, mmsi, room, role: role || "boat", at: Date.now() };
   return new Promise((ok, ko) => {
     let done = false;
     const fail = msg => { if (done) return; done = true; leave(); ko(new Error(msg)); };
     const tmo = setTimeout(() => fail(window.top !== window
       ? "The server does not answer. In this preview external connections and the microphone are blocked: use the phone app or the web version at its own address."
-      : "The server does not answer. Check your internet connection and try again."), 10000);
-    ch.subscribe(async status => {
-      if (done) return;
-      if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") clearTimeout(tmo);
-      if (status === "SUBSCRIBED") done = true;
-      if (status === "SUBSCRIBED") { await ch.track({ name, mmsi, role: me.role, at: Date.now() }); onState({ status: "on", peers }); H.setNet(api); ok(); }
-      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") fail("Connection failed. Check your internet connection and try again.");
-      else if (status === "CLOSED") onState({ status: "off", peers: [] });
+      : TT("Il server non risponde. Controlla la connessione a internet e riprova.", "The server does not answer. Check your internet connection and try again.")), 10000);
+    ch = makeChannel(async status => {
+      if (status === "SUBSCRIBED" && !done) {
+        clearTimeout(tmo);
+        /* entro nella presenza, aspetto di vedere chi c'è già, poi controllo nome e MMSI */
+        await new Promise(r => { ch._synced = r; ch.track({ name, mmsi, role: me.role, at: me.at, id: myId }); setTimeout(r, 2000); });
+        ch._synced = null;
+        const bad = conflict(); if (bad) return fail(bad);
+        done = true; joinedAt = Date.now();
+        onState({ status: "on", peers }); H.setNet(api); ok();
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        if (!done) { clearTimeout(tmo); fail(TT("Connessione non riuscita. Controlla internet e riprova.", "Connection failed. Check your internet connection and try again.")); }
+        else lost();
+      } else if (status === "CLOSED" && done && !leaving) lost();
     });
   });
 }
+/* connessione persa: avviso e nuovo tentativo */
+function lost() {
+  if (leaving || !me || rejoinT) return;
+  H.toast(TT("Connessione persa: mi ricollego…", "Connection lost: reconnecting…")); H.lcd && H.lcd("LINK LOST · RECONNECTING…");
+  onState({ status: "reconnecting", peers });
+  retry();
+}
+function retry() {
+  if (leaving || !me) return;
+  if (tries >= GIVE_UP) { const cb = onState; rejoinT = null; leave().then(() => cb({ status: "err", msg: TT("Connessione persa. Rientra nella stanza quando internet torna.", "Connection lost. Join the room again when the internet is back.") })); return; }
+  const wait = [1, 2, 4, 8, 15][Math.min(tries, 4)] * 1000; tries++;
+  rejoinT = setTimeout(() => {
+    if (leaving || !me) return;
+    const old = ch; ch = null; try { old && sb.removeChannel(old); } catch (e) {}
+    const c = makeChannel(async status => {
+      if (status === "SUBSCRIBED") {
+        await c.track({ name: me.name, mmsi: me.mmsi, role: me.role, at: me.at, id: myId });
+        rejoinT = null; tries = 0;
+        H.toast(TT("Ricollegato alla stanza", "Reconnected to the room")); H.lcd && H.lcd("LINK OK · ROOM " + me.room);
+        onState({ status: "on", peers });
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") { if (c === ch) { rejoinT = null; retry(); } }
+    });
+    ch = c;
+  }, wait);
+}
+/* il telefono dice subito quando la rete cade o torna */
+addEventListener("offline", () => { if (me && ch && !leaving) lost(); });
+addEventListener("online", () => { if (me && rejoinT && !leaving) { clearTimeout(rejoinT); rejoinT = null; tries = 0; retry(); } });
 async function leave() {
+  leaving = true; clearTimeout(rejoinT); rejoinT = null;
   H.setNet(null); stopRec(true); H = RADIO_HOOKS;
-  if (ch) { try { await ch.untrack(); await sb.removeChannel(ch); } catch (e) {} }
-  ch = null; peers = []; me = null; onState({ status: "off", peers: [] });
+  const c = ch; ch = null;
+  if (c) { try { await c.untrack(); await sb.removeChannel(c); } catch (e) {} }
+  peers = []; me = null; joinedAt = 0; onState({ status: "off", peers: [] });
 }
 const send = payload => ch && ch.send({ type: "broadcast", event: "msg", payload: Object.assign({ from: me.mmsi, name: me.name, t: Date.now() }, payload) });
 
 /* ---- registrazione dal PTT ---- */
-const mime = () => ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+/* 6. formato della voce: prima AAC in MP4, che iPhone e Android riproducono entrambi;
+   se il telefono non lo sa registrare, WebM/Opus (Android) o MP4 generico (iPhone) */
+const mime = () => ["audio/mp4;codecs=mp4a.40.2", "audio/mp4;codecs=aac", "audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
 /* il microfono si apre solo mentre si tiene premuto il PTT e si chiude subito dopo:
    su Android un microfono lasciato aperto mette il telefono in «modalità chiamata» (audio basso, registrazioni vuote) */
 let want = false, pendingStop = null;
@@ -60,7 +123,8 @@ async function startRec() {
   let st;
   try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
   catch (e) { want = false; H.toast("Microphone not available: allow access to the microphone (" + e.name + ")."); return false; }
-  if (!want) { closeMic(st); if (pendingStop) H.toast("Hold the microphone down while you talk"); return false; }   // già rilasciato
+  /* il PTT è stato rilasciato mentre il microfono si apriva (o il rilascio si è perso): non si registra */
+  if (!want || (H.held && !H.held())) { want = false; closeMic(st); H.toast(TT("Messaggio troppo breve: tieni premuto il PTT mentre parli", "Message too short: hold the PTT while you talk")); if (H.held && !H.held()) H.release(); return false; }
   stream = st; chunks = []; const m = mime();
   try { rec = new MediaRecorder(st, m ? { mimeType: m, audioBitsPerSecond: 32000 } : {}); }
   catch (e) { closeMic(st); stream = null; H.toast("Recording is not supported on this device."); return false; }
@@ -79,12 +143,12 @@ function stopRec(discard, channel) {
   r.onstop = async () => {
     closeMic(r._st); const chunks = r._chunks;
     const dur = (Date.now() - recT) / 1000;
-    if (dur < 0.4) { H.toast("Hold the microphone down while you talk"); return; }
+    if (dur < 0.4) { H.toast(TT("Messaggio troppo breve: tieni premuto il PTT mentre parli", "Message too short: hold the PTT while you talk")); return; }
     const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
     if (!blob.size) { H.toast("No audio recorded: check the microphone permission"); return; }
     if (blob.size > MAX_BYTES) { H.toast("Message too long: talk for less than " + MAX_SEC + " seconds."); return; }
     const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
-    const res = await send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 });
+    const res = await send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10, pos: H.pos ? H.pos() : "" });
     H.toast(res === "ok" ? `Voice sent · ${dur.toFixed(1)} s · CH ${String(channel).padStart(2, "0")}` : "Voice NOT sent (" + res + "): try again");
   };
   try { r.requestData && r.requestData(); } catch (e) {}
@@ -102,7 +166,8 @@ async function play(p, vol, done, fromTap) {
   stopPlay();
   let finished = false; const end = () => { if (finished) return; finished = true; srcNode = null; playing = null; done && done(); };
   const bin = Uint8Array.from(atob(p.audio), c => c.charCodeAt(0));
-  const ctx = H.audioCtx && H.audioCtx();
+  const ctx = H.audioCtx && H.audioCtx(); let why = "";
+  const from = p.name || p.from || "?", kind = (p.mime || "?").split(";")[0];
   if (ctx) {
     try {
       if (ctx.state !== "running") { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 400))]); }
@@ -112,17 +177,19 @@ async function play(p, vol, done, fromTap) {
         src.buffer = buf; g.gain.value = Math.max(0.1, Math.min(2, vol * 2));
         src.connect(g); g.connect(ctx.destination); src.onended = end; src.start(); srcNode = src; playing = src; return;
       }
-    } catch (e) { /* provo con <audio> */ }
+      else why = "AUDIO " + ctx.state.toUpperCase();
+    } catch (e) { why = "DECODE " + (e.name || "ERROR"); /* provo con <audio> */ }
   }
   const url = URL.createObjectURL(new Blob([bin], { type: (p.mime || "audio/webm").split(";")[0] }));
   const a = new Audio(); a.src = url; a.volume = 1; a.preload = "auto";
   a.onended = () => { URL.revokeObjectURL(url); end(); };
-  a.onerror = () => { H.toast("Voice received but this device cannot play it (" + (p.mime || "?") + ")"); end(); };
+  a.onerror = () => { const c = a.error ? a.error.code : "?"; H.lcd && H.lcd(`RX ERROR ${from}: CANNOT PLAY ${kind} (${why ? why + ", " : ""}MEDIA ${c})`); H.toast("Voice received but this device cannot play it (" + kind + ")"); end(); };
   playing = a;
   try { await a.play(); }
   catch (err) {
     playing = null;
-    if (fromTap) { H.toast("Audio blocked by the device (" + err.name + ")"); end(); return; }
+    if (fromTap) { H.lcd && H.lcd(`RX ERROR ${from}: AUDIO BLOCKED (${err.name}${why ? ", " + why : ""})`); H.toast("Audio blocked by the device (" + err.name + ")"); end(); return; }
+    if (err.name !== "NotAllowedError") { H.lcd && H.lcd(`RX ERROR ${from}: ${err.name} ${kind}${why ? " · " + why : ""}`); }
     waiting = { p, vol, done }; H.toast("📢 Voice received: tap the screen to listen"); retryOnTap();
   }
 }

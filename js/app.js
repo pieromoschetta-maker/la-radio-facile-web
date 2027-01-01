@@ -571,8 +571,9 @@ function bindOnline() {
   function panel(st) {
     if (P.hidden) return;
     if (st.status === "off") return;
-    if (st.status === "err") return form("Connection lost. Try again.");
-    P.innerHTML = `<div class="mission"><h3>🌐 Room ${esc(cfg.room)}</h3>
+    if (st.status === "err") return form(st.msg || "Connection lost. Try again.");
+    const rc = st.status === "reconnecting";
+    P.innerHTML = `<div class="mission"><h3>🌐 Room ${esc(cfg.room)}</h3>${rc ? `<p class="fail"><b>⚠ ${T2("Connessione persa: mi ricollego da solo, resta nella stanza.","Connection lost: reconnecting by itself, stay in the room.")}</b></p>` : ""}
       <p class="small">You are <b>${esc(cfg.name)}</b> · MMSI ${esc(cfg.mmsi)}. Switch on the radio and choose the channel.</p>
       <h3 style="margin-top:12px">Boats in the room</h3>
       ${st.peers.length ? `<ul class="peers">${st.peers.map(p => `<li><b>${esc(p[0])}</b> · ${esc(p[1])}</li>`).join("")}</ul>` : `<p class="mute small">${T2("Nessun altro per ora. Dai il codice della stanza all'altra persona.","Nobody else yet. Give the room code to the other person.")}</p>`}

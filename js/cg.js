@@ -40,8 +40,11 @@ function netIn(m) {
   if (m.type !== "dsc") return;
   const to = m.to ? (m.to === Online.api.me().mmsi ? "TE" : nameOf(m.to)) : "TUTTI";
   switch (m.kind) {
-    case "distress":
-      st.alerts.unshift({ from: m.from, name: from, nature: m.nature, pos: m.pos, t: now(), acked: false }); SND.alarm();
+    case "distress": {
+      const open = st.alerts.find(a => a.from === m.from && !a.acked);
+      if (open) Object.assign(open, { nature: m.nature, pos: m.pos, t: now(), n: (open.n || 1) + 1 });   // allerta ripetuta: aggiorno quella aperta
+      else st.alerts.unshift({ from: m.from, name: from, nature: m.nature, pos: m.pos, t: now(), acked: false });
+      SND.alarm(); }
       add({ k: "distress", from, txt: `DISTRESS · ${m.nature} · ${m.pos}` }); break;
     case "ind":
       if (m.to === Online.api.me().mmsi) SND.call();
@@ -50,6 +53,7 @@ function netIn(m) {
     case "all": add({ k: "all", from, to: "TUTTI", txt: `${m.cat} a tutte le navi · CH 16` }); SND.all(); break;
     case "posreq": add({ k: "dsc", from, to, txt: "richiesta posizione" }); break;
     case "pos": add({ k: "dsc", from, to, txt: "posizione " + m.pos }); if (m.to === Online.api.me().mmsi) SND.ack(); break;
+    case "grp": add({ k: "dsc", from, to: m.groupName || m.group, txt: `${T("chiamata di gruppo","group call")} ${m.cat} · CH ${pad(m.wch)}` }); break;
     case "dack": add({ k: "dsc", from, to: "ALL", txt: "DISTRESS ACK FOR " + (m.aboutName || m.about) }); break;
     default: return;
   }
@@ -75,8 +79,9 @@ function allShips(cat) { dsc({ kind: "all", cat }); SND.all(); add({ k: "tx", fr
 function ack(to, wch) { dsc({ kind: "ack", to, wch }); SND.ack(); add({ k: "tx", from: "TE", to: nameOf(to), txt: `ACK · CH ${pad(wch)}` }); st.ch = wch; draw(); }
 
 /* ---- PTT ---- */
-async function pttDown() { if (st.tx) return; ctx(); st.tx = true; Online.api.stopPlay(); draw(); const ok = await Online.api.startRec(); if (!ok) { st.tx = false; draw(); } }
-function pttUp() { if (!st || !st.tx) return; st.tx = false; Online.api.stopRec(false, st.ch); add({ k: "tx", from: "TE", txt: `voce su CH ${pad(st.ch)}` }); draw(); }
+let cgHeld = false, cgGlobal = false;
+async function pttDown() { cgHeld = true; if (st.tx) return; ctx(); st.tx = true; Online.api.stopPlay(); draw(); const ok = await Online.api.startRec(); if (!ok) { st.tx = false; draw(); } }
+function pttUp() { cgHeld = false; if (!st || !st.tx) return; st.tx = false; Online.api.stopRec(false, st.ch); add({ k: "tx", from: "TE", txt: `voce su CH ${pad(st.ch)}` }); draw(); }
 
 /* ---- schermate ---- */
 function form(err = "") {
@@ -99,8 +104,8 @@ function form(err = "") {
     root.innerHTML = `<section class="band"><p>${T("Connessione alla stanza","Connecting to room")} ${esc(room)}…</p></section>`;
     st = fresh();
     try {
-      await Online.join(room, name, mmsi, s => { if (s.status === "on") { st.peers = s.peers; draw(); } else if (s.status === "err") form(T("Connessione persa. Riprova.","Connection lost. Try again.")); },
-        { netIn, setNet: () => {}, toast: t => { st.note = t; draw(); }, release: pttUp, audioCtx: ctx }, "cg");
+      await Online.join(room, name, mmsi, s => { if (!st) return; if (s.status === "on" || s.status === "reconnecting") { st.peers = s.peers; st.link = s.status; draw(); } else if (s.status === "err") { st = null; form(s.msg || T("Connessione persa. Riprova.","Connection lost. Try again.")); } },
+        { netIn, setNet: () => {}, toast: t => { st.note = t; draw(); }, lcd: t => { st.note = t; add({ k: "err", from: "RX", txt: t }); draw(); }, release: pttUp, held: () => cgHeld, pos: () => "", audioCtx: ctx }, "cg");
       st.on = true; draw();
     } catch (e) { form(e.message); }
   };
@@ -117,6 +122,7 @@ function draw() {
   root.innerHTML = `<section class="band cg">
     <div class="cgtop"><div><h2>${esc(cfg.name)} · ${esc(cfg.mmsi)}</h2><p class="small">${T("Stanza","Room")} <b>${esc(cfg.room)}</b> · ${boats.length} ${boats.length === 1 ? T("barca collegata","boat connected") : T("barche collegate","boats connected")}</p></div>
       <button class="btn ghost" id="cexit">${T("Esci","Exit")}</button></div>
+    ${st.link === "reconnecting" ? `<p class="cgnote fail"><b>⚠ ${T("Connessione persa: mi ricollego…","Connection lost: reconnecting…")}</b></p>` : ""}
     ${st.note ? `<p class="cgnote">${esc(st.note)}</p>` : ""}
     ${st.alerts.length ? `<div class="cgal">${st.alerts.map((a, i) => `<div class="cga ${a.acked ? "ok" : ""}">
       <div><b>${a.acked ? "✓ DISTRESS ACK" : "🚨 DISTRESS"}</b> · ${esc(a.t)}<br>${esc(a.name)} · ${esc(a.from)}<br>${esc(a.nature)} · ${esc(a.pos)}</div>
@@ -164,7 +170,14 @@ function bind() {
   $("#cvol").oninput = e => { st.vol = +e.target.value; };
   const p = $("#cptt");
   p.addEventListener("pointerdown", e => { e.preventDefault(); try { p.setPointerCapture(e.pointerId); } catch (x) {} pttDown(); });
-  ["pointerup", "pointercancel"].forEach(x => p.addEventListener(x, pttUp));
+  /* come sulla radio: pointercancel (pressione lunga) non chiude la trasmissione, solo il rilascio vero */
+  if (!cgGlobal) {
+    cgGlobal = true;
+    const up = () => { if (cgHeld) pttUp(); };
+    document.addEventListener("pointerup", up, true); document.addEventListener("mouseup", up, true);
+    document.addEventListener("touchend", e => { if (!e.touches.length) up(); }, true);
+    window.addEventListener("blur", up); document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
+  }
   p.addEventListener("contextmenu", e => e.preventDefault());
   p.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); pttDown(); } });
   p.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") pttUp(); });
