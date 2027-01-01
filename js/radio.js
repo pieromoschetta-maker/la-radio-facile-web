@@ -261,21 +261,33 @@ const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ", NUM = "0123456789";
    La stessa posizione va sul display, nell'allerta DSC e nella risposta a una richiesta. */
 const MY_POS = ["50°47.5N", "001°06.2W"];
 const PKEY = "src-pos-mode";
-let posMode = "gps"; try { posMode = localStorage.getItem(PKEY) || "gps"; } catch (e) {}
+/* privacy: predefinita la posizione simulata; il GPS solo se lo scegli, e mai online */
+let posMode = "sim"; try { posMode = localStorage.getItem(PKEY) || "sim"; } catch (e) {}
 let gps = null, gpsErr = "", gpsWatch = null;
 const ddm = (v, w, pos, neg) => { const a = Math.abs(v); let d = Math.floor(a), m = Math.round((a - d) * 600) / 10; if (m >= 60) { d++; m = 0; } return `${String(d).padStart(w, "0")}°${m.toFixed(1).padStart(4, "0")}${v >= 0 ? pos : neg}`; };
-function startGps() {
-  if (posMode !== "gps" || gpsWatch !== null || !navigator.geolocation) { if (!navigator.geolocation) gpsErr = "NO GPS"; return; }
-  gpsWatch = navigator.geolocation.watchPosition(
-    p => { const first = !gps; gps = { lat:p.coords.latitude, lon:p.coords.longitude, acc:p.coords.accuracy, t:Date.now() }; gpsErr = ""; if (first && s && s.on) { s.msg = "GPS FIX ±" + Math.round(gps.acc) + " m"; } draw(); },
-    e => { gpsErr = e.code === 1 ? "GPS DENIED" : "NO GPS FIX"; draw(); },
-    { enableHighAccuracy:true, maximumAge:30000, timeout:30000 });
+/* Il GPS parte appena si apre la pagina Radio (e di nuovo all'accensione).
+   Prima una posizione veloce (rete/Wi-Fi), poi quella precisa del GPS; se non risponde riprova da solo. */
+let gpsRetry = null;
+function gpsFix(p) { const first = !gps; gps = { lat:p.coords.latitude, lon:p.coords.longitude, acc:p.coords.accuracy, t:Date.now() }; gpsErr = ""; if (first && s && s.on) s.msg = "GPS FIX ±" + Math.round(gps.acc) + " M"; draw(); }
+function gpsFail(e) {
+  gpsErr = e.code === 1 ? "GPS DENIED" : e.code === 2 ? "GPS OFF" : "NO GPS FIX";
+  if (e.code !== 1 && !gpsRetry) gpsRetry = setTimeout(() => { gpsRetry = null; stopGps(); startGps(); }, 15000);   // riprova
+  draw();
 }
-function stopGps() { if (gpsWatch !== null) { try { navigator.geolocation.clearWatch(gpsWatch); } catch (e) {} } gpsWatch = null; }
-function setPosMode(m) { posMode = m; try { localStorage.setItem(PKEY, m); } catch (e) {} if (m === "gps") startGps(); else stopGps(); draw(); }
+function startGps() {
+  if (posMode !== "gps" || net) return;
+  if (!navigator.geolocation) { gpsErr = "NO GPS"; return; }
+  if (!window.isSecureContext && location.hostname !== "localhost") { gpsErr = "GPS NEEDS HTTPS"; return; }
+  if (gpsWatch !== null) return;
+  try { navigator.geolocation.getCurrentPosition(gpsFix, () => {}, { enableHighAccuracy:false, maximumAge:300000, timeout:15000 }); } catch (e) {}
+  gpsWatch = navigator.geolocation.watchPosition(gpsFix, gpsFail, { enableHighAccuracy:true, maximumAge:30000, timeout:60000 });
+}
+function stopGps() { clearTimeout(gpsRetry); gpsRetry = null; if (gpsWatch !== null) { try { navigator.geolocation.clearWatch(gpsWatch); } catch (e) {} } gpsWatch = null; }
+function setPosMode(m) { posMode = m; try { localStorage.setItem(PKEY, m); } catch (e) {} if (m === "gps") { gpsErr = ""; stopGps(); startGps(); } else stopGps(); draw(); }
 const gpsOk = () => posMode === "gps" && gps && Date.now() - gps.t < 120000;
-const myPos = () => gpsOk() ? [ddm(gps.lat, 2, "N", "S"), ddm(gps.lon, 3, "E", "W")] : net ? fakePos(net.me().name) : MY_POS;
-const posSrc = () => gpsOk() ? "GPS" : posMode === "gps" ? (gpsErr || "WAIT GPS") + " · SIM" : "SIM";
+/* online la posizione vera non esce mai dal telefono: display, DSC e portata usano quella simulata */
+const myPos = () => net ? fakePos(net.me().name) : gpsOk() ? [ddm(gps.lat, 2, "N", "S"), ddm(gps.lon, 3, "E", "W")] : MY_POS;
+const posSrc = () => net ? "SIMULATED · ONLINE" : gpsOk() ? "GPS ±" + Math.round(gps.acc) + " M" : posMode === "gps" ? (gpsErr || "WAITING GPS") + " · SIMULATED" : "SIMULATED";
 
 /* ---- propagazione: forza del segnale (0–9) da distanza e potenza ----
    Portata della voce tra due barche: circa 25 nm a 25 W, circa 8 nm a 1 W.
@@ -581,6 +593,7 @@ function mount(root, missionBox, done) {
   p.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); held = true; ptt(true); } });
   p.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") up(); });
   start(mission ? mission.id : null);
+  startGps();
 }
 
 function stopAudio() { if (noise) noise.gain.value = 0; stopGps(); }
@@ -638,7 +651,7 @@ function netIn(m) {
   }
   draw();
 }
-function setNet(n) { net = n; if (n) { const wasOn = s && s.on; mission = null; fresh(); if (wasOn) { s.on = true; s.msg = "MMSI " + n.me().mmsi + " · " + n.me().name; } if (mel) mel.innerHTML = ""; s.myName = n.me().name; s.myMmsi = n.me().mmsi; } draw(); }
+function setNet(n) { net = n; if (n) stopGps(); else startGps(); if (n) { const wasOn = s && s.on; mission = null; fresh(); if (wasOn) { s.on = true; s.msg = "MMSI " + n.me().mmsi + " · " + n.me().name; } if (mel) mel.innerHTML = ""; s.myName = n.me().name; s.myMmsi = n.me().mmsi; } draw(); }
 function pttRelease() { held = false; if (s && s.tx) ptt(false); }
 const pttHeld = () => held;
 
