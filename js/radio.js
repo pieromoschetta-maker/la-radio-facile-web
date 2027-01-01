@@ -192,7 +192,7 @@ const SND = {
   urgency:  () => tones(rep([[1300, .2], [900, .2]], 4), "sawtooth", .06),    // Urgency all ships
   safety:   () => tones([[1000, .8]], "sine", .1)                             // Safety all ships
 };
-function sound() { if (noise) noise.gain.setTargetAtTime(hiss() ? s.vol / 10 * .12 : 0, ctx.currentTime, .05); }
+function sound() { if (noise) noise.gain.setTargetAtTime(hiss() ? s.vol / 10 * .12 : s.on && s.noisy ? s.vol / 10 * .03 * (5 - s.noisy) : 0, ctx.currentTime, .05); }
 
 /* ---- menu DSC ---- */
 function openMenu(kind, data) {
@@ -257,17 +257,41 @@ function enter() {
 }
 /* ---- inserimento nome e MMSI con le frecce, come sulle radio vere ---- */
 const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ", NUM = "0123456789";
-/* 8. la posizione della propria barca: la stessa sul display, nell'allerta DSC e nella risposta a una richiesta */
+/* ---- posizione: GPS del telefono o del computer, oppure simulata ----
+   La stessa posizione va sul display, nell'allerta DSC e nella risposta a una richiesta. */
 const MY_POS = ["50°47.5N", "001°06.2W"];
-const myPos = () => net ? fakePos(net.me().name) : MY_POS;
-/* 9. forza del segnale ricevuto (1–9) in base alla distanza tra le due barche: lo squelch alto blocca i segnali deboli */
-function dmin(p) { const m = String(p || "").match(/(\d+)°(\d+(?:\.\d+)?)([NS])\s+(\d+)°(\d+(?:\.\d+)?)([EW])/); if (!m) return null; return [(+m[1] * 60 + +m[2]) * (m[3] === "S" ? -1 : 1), (+m[4] * 60 + +m[5]) * (m[6] === "W" ? -1 : 1)]; }
-function signal(fromPos) {
-  const a = dmin(fromPos), b = dmin(myPos().join(" "));
-  if (!a || !b) return 9;                                   // stazione costiera o posizione sconosciuta: segnale forte
-  const dLat = a[0] - b[0], dLon = (a[1] - b[1]) * Math.cos(50.8 * Math.PI / 180), nm = Math.hypot(dLat, dLon);
-  return Math.max(1, Math.min(9, Math.round(9 - nm * 0.6)));
+const PKEY = "src-pos-mode";
+let posMode = "gps"; try { posMode = localStorage.getItem(PKEY) || "gps"; } catch (e) {}
+let gps = null, gpsErr = "", gpsWatch = null;
+const ddm = (v, w, pos, neg) => { const a = Math.abs(v); let d = Math.floor(a), m = Math.round((a - d) * 600) / 10; if (m >= 60) { d++; m = 0; } return `${String(d).padStart(w, "0")}°${m.toFixed(1).padStart(4, "0")}${v >= 0 ? pos : neg}`; };
+function startGps() {
+  if (posMode !== "gps" || gpsWatch !== null || !navigator.geolocation) { if (!navigator.geolocation) gpsErr = "NO GPS"; return; }
+  gpsWatch = navigator.geolocation.watchPosition(
+    p => { const first = !gps; gps = { lat:p.coords.latitude, lon:p.coords.longitude, acc:p.coords.accuracy, t:Date.now() }; gpsErr = ""; if (first && s && s.on) { s.msg = "GPS FIX ±" + Math.round(gps.acc) + " m"; } draw(); },
+    e => { gpsErr = e.code === 1 ? "GPS DENIED" : "NO GPS FIX"; draw(); },
+    { enableHighAccuracy:true, maximumAge:30000, timeout:30000 });
 }
+function stopGps() { if (gpsWatch !== null) { try { navigator.geolocation.clearWatch(gpsWatch); } catch (e) {} } gpsWatch = null; }
+function setPosMode(m) { posMode = m; try { localStorage.setItem(PKEY, m); } catch (e) {} if (m === "gps") startGps(); else stopGps(); draw(); }
+const gpsOk = () => posMode === "gps" && gps && Date.now() - gps.t < 120000;
+const myPos = () => gpsOk() ? [ddm(gps.lat, 2, "N", "S"), ddm(gps.lon, 3, "E", "W")] : net ? fakePos(net.me().name) : MY_POS;
+const posSrc = () => gpsOk() ? "GPS" : posMode === "gps" ? (gpsErr || "WAIT GPS") + " · SIM" : "SIM";
+
+/* ---- propagazione: forza del segnale (0–9) da distanza e potenza ----
+   Portata della voce tra due barche: circa 25 nm a 25 W, circa 8 nm a 1 W.
+   Il DSC arriva fino a una volta e mezza la portata della voce. Sopra 60 nm (lezione a distanza)
+   la distanza non conta: si fa come se le barche fossero a 5 nm e conta solo la potenza. */
+const RANGE = { 25:25, 1:8 }, REMOTE = 60, REMOTE_NM = 5;
+function dmin(p) { const m = String(p || "").match(/(\d+)°(\d+(?:\.\d+)?)([NS])\s+(\d+)°(\d+(?:\.\d+)?)([EW])/); if (!m) return null; return [(+m[1] * 60 + +m[2]) * (m[3] === "S" ? -1 : 1), (+m[4] * 60 + +m[5]) * (m[6] === "W" ? -1 : 1)]; }
+function link(fromPos, pw) {
+  const a = dmin(fromPos), b = dmin(myPos().join(" "));
+  if (!a || !b) return { voice:9, dsc:true, nm:null };          // stazione costiera (console): antenna alta, segnale forte
+  const lat = (a[0] + b[0]) / 120 * Math.PI / 180;
+  let nm = Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(lat)); const remote = nm > REMOTE; if (remote) nm = REMOTE_NM;
+  const range = RANGE[pw === 1 ? 1 : 25];
+  return { voice: nm > range ? 0 : Math.max(1, Math.min(9, Math.round(9 - 8 * nm / range))), dsc: nm <= range * 1.5, nm, remote };
+}
+const power = () => s && s.hi ? 25 : 1;
 function fakePos(n) { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 997; return [`50°${pad(40 + h % 9)}.${h % 10}N`, `001°${pad(h % 20)}.${(h >> 2) % 10}W`]; }
 function startEdit(dir) { s.edit = { dir, step:"name", buf:["A"], pos:0, name:"" }; s.menu = null; }
 function editKey(k) {
@@ -347,7 +371,7 @@ function key(k) {
   if (k === "pwr") {
     s.on = !s.on; s.menu = null; s.edit = null; s.tx = false;
     if (!s.on) { if (s.alert) { ev("off-after-distress"); clearTimeout(s.alert.t); } s.alert = null; stopRxAlarm(); s.rxDistress = null; s.pending = null; s.pendingGrp = null; s.msg = ""; s.cover = false; }
-    else s.msg = "MMSI " + (net ? net.me().mmsi + " · " + net.me().name : "235899980");
+    else { s.msg = "MMSI " + (net ? net.me().mmsi + " · " + net.me().name : "235899980"); startGps(); }
     return draw();
   }
   if (!s.on) { toast("The radio is off: press ON/OFF"); return; }
@@ -411,7 +435,7 @@ function lcd() {
     const TT = { main:"MENU", dsc:"DSC CALL", ind:"INDIVIDUAL", grp:"GROUP", posreq:"POSITION REQUEST", cat:"CATEGORY", chan:"WORK CHANNEL", all:"ALL SHIPS", nat:"DISTRESS NATURE", send:"CONFIRM", setup:"DSC SETUP", test:"TEST CALL", log:"CALL LOG", idir:"INDIVIDUAL DIR", gdir:"GROUP DIR", entry:"ENTRY" };
     return r1 + `<div class="mt"><span>${m.back ? "◀" : "·"}</span>${TT[m.kind] || ""}<span>▶</span></div>` + '<div class="menu">' + m.items.slice(st, st + 4).map((t, j) => `<div class="${st + j === m.i ? "sel" : ""}">${st + j === m.i ? "▶ " : ""}${t}</div>`).join("") + "</div>";
   }
-  return r1 + `<div class="mid"><div class="ch">${pad(s.ch)}</div><div class="pos">LAT ${myPos()[0]}<br>LON ${myPos()[1]}<br>UT ${s.utc}</div></div><div class="msg">${s.msg}</div>`;
+  return r1 + `<div class="mid"><div class="ch">${pad(s.ch)}</div><div class="pos">LAT ${myPos()[0]}<br>LON ${myPos()[1]}<br>UT ${s.utc} · <span class="psrc">${posSrc()}</span></div></div><div class="msg">${s.msg}</div>`;
 }
 function draw() {
   if (!el) return;
@@ -559,7 +583,7 @@ function mount(root, missionBox, done) {
   start(mission ? mission.id : null);
 }
 
-function stopAudio() { if (noise) noise.gain.value = 0; }
+function stopAudio() { if (noise) noise.gain.value = 0; stopGps(); }
 
 /* ---- messaggi dagli altri simulatori ---- */
 let rxAlarm = null;
@@ -572,15 +596,19 @@ function netIn(m) {
   if (m.type === "voice") {
     const hear = m.ch === s.ch || (s.dw && m.ch === 16);
     if (!hear) return;
-    const sig = signal(m.pos);
+    const L = link(m.pos, m.pw), sig = L.voice;
+    if (!sig) { addLog("NO SIGNAL " + nm + " · OUT OF RANGE"); return; }                       // troppo lontano per questa potenza
     if (s.sql > sig) { addLog("SQL " + s.sql + " · WEAK SIGNAL " + nm + " (" + sig + ")"); return; }   // squelch chiuso: non si sente niente
     if (s.tx) { addLog("MISSED " + nm + " (YOU WERE TRANSMITTING)"); return; }   // simplex: chi trasmette non riceve
-    s.rx = true; s.msg = "RX " + nm + " · CH " + pad(m.ch); addLog("RX VOICE " + nm + " CH " + pad(m.ch)); draw(); burst(180);
-    setTimeout(() => net && net.play(m, s.vol / 10, () => { s.rx = false; burst(150); if (s.msg.startsWith("RX " + nm)) s.msg = ""; draw(); }), 160);
+    s.rx = true; s.noisy = sig <= 3 ? sig : 0;
+    s.msg = "RX " + nm + " · CH " + pad(m.ch) + " · SIG " + sig + (L.nm != null && !L.remote ? " · " + (L.nm < 10 ? L.nm.toFixed(1) : Math.round(L.nm)) + " NM" : "");
+    addLog("RX VOICE " + nm + " CH " + pad(m.ch) + " SIG " + sig); draw(); burst(180);
+    setTimeout(() => net && net.play(m, s.vol / 10 * (sig <= 3 ? .45 + sig * .15 : 1), () => { s.rx = false; s.noisy = 0; burst(150); if (s.msg.startsWith("RX " + nm)) s.msg = ""; draw(); }, false, { weak: sig <= 3 ? sig : 0 }), 160);
     return;
   }
   if (m.type !== "dsc") return;
   if (m.to && m.to !== meM) return;
+  if (!link(m.pos, m.pw).dsc) { addLog("DSC NOT RECEIVED " + nm + " · OUT OF RANGE"); return; }   // troppo lontano anche per il DSC
   switch (m.kind) {
     case "ind": s.pending = { from:m.from, name:nm, wch:m.wch }; SND.ind(); setTimeout(SND.ind, 700); s.menu = null;
       s.msg = `DSC ${m.cat} FROM ${nm} ${m.from} · CH ${pad(m.wch)} · ENTER = ACK`; addLog("RX IND " + nm + " " + m.cat); break;
@@ -616,5 +644,5 @@ const pttHeld = () => held;
 
 const audioCtx = () => { audio(); return ctx; };
 function lcdMsg(t) { if (!s || !s.on) return; s.msg = t; addLog(t); draw(); }
-return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, pttHeld, toast, audioCtx, lcdMsg, myPos };
+return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, pttHeld, toast, audioCtx, lcdMsg, myPos, power, setPosMode, posMode: () => posMode };
 })();

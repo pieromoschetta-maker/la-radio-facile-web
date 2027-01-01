@@ -8,7 +8,7 @@ const MAX_SEC = 20, MAX_BYTES = 200000;
 let sb = null, ch = null, me = null, peers = [], onState = () => {}, stream = null, rec = null, chunks = [], recT = 0, playing = null;
 
 /* chi usa il collegamento: la radio dell'allievo (predefinito) o la console dell'istruttore */
-const RADIO_HOOKS = { netIn: m => Radio.netIn(m), setNet: n => Radio.setNet(n), toast: t => Radio.toast(t), release: () => Radio.pttRelease(), held: () => Radio.pttHeld(), pos: () => Radio.myPos ? Radio.myPos().join(" ") : "", lcd: t => Radio.lcdMsg(t), audioCtx: () => Radio.audioCtx && Radio.audioCtx() };
+const RADIO_HOOKS = { netIn: m => Radio.netIn(m), setNet: n => Radio.setNet(n), toast: t => Radio.toast(t), release: () => Radio.pttRelease(), held: () => Radio.pttHeld(), pos: () => Radio.myPos ? Radio.myPos().join(" ") : "", pw: () => Radio.power ? Radio.power() : 25, lcd: t => Radio.lcdMsg(t), audioCtx: () => Radio.audioCtx && Radio.audioCtx() };
 const TT = (it, en) => window.T ? window.T(it, en) : en;
 let H = RADIO_HOOKS;
 const ready = () => !!(SUPA_URL && window.supabase);
@@ -108,7 +108,8 @@ async function leave() {
   if (c) { try { await c.untrack(); await sb.removeChannel(c); } catch (e) {} }
   peers = []; me = null; joinedAt = 0; onState({ status: "off", peers: [] });
 }
-const send = payload => ch && ch.send({ type: "broadcast", event: "msg", payload: Object.assign({ from: me.mmsi, name: me.name, t: Date.now() }, payload) });
+/* ogni messaggio porta posizione e potenza di chi trasmette: chi riceve calcola la forza del segnale */
+const send = payload => ch && ch.send({ type: "broadcast", event: "msg", payload: Object.assign({ from: me.mmsi, name: me.name, t: Date.now(), pos: H.pos ? H.pos() : "", pw: H.pw ? H.pw() : 25 }, payload) });
 
 /* ---- registrazione dal PTT ---- */
 /* 6. formato della voce: prima AAC in MP4, che iPhone e Android riproducono entrambi;
@@ -148,7 +149,7 @@ function stopRec(discard, channel) {
     if (!blob.size) { H.toast("No audio recorded: check the microphone permission"); return; }
     if (blob.size > MAX_BYTES) { H.toast("Message too long: talk for less than " + MAX_SEC + " seconds."); return; }
     const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
-    const res = await send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10, pos: H.pos ? H.pos() : "" });
+    const res = await send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 });
     H.toast(res === "ok" ? `Voice sent · ${dur.toFixed(1)} s · CH ${String(channel).padStart(2, "0")}` : "Voice NOT sent (" + res + "): try again");
   };
   try { r.requestData && r.requestData(); } catch (e) {}
@@ -159,10 +160,11 @@ function stopRec(discard, channel) {
 let srcNode = null, waiting = null;
 function retryOnTap() {
   if (!waiting) return;
-  const go = () => { document.removeEventListener("pointerdown", go, true); const w = waiting; waiting = null; if (w) play(w.p, w.vol, w.done, true); };
+  const go = () => { document.removeEventListener("pointerdown", go, true); const w = waiting; waiting = null; if (w) play(w.p, w.vol, w.done, true, w.fx); };
   document.addEventListener("pointerdown", go, true);
 }
-async function play(p, vol, done, fromTap) {
+async function play(p, vol, done, fromTap, fx) {
+  fx = fx || {};
   stopPlay();
   let finished = false; const end = () => { if (finished) return; finished = true; srcNode = null; playing = null; done && done(); };
   const bin = Uint8Array.from(atob(p.audio), c => c.charCodeAt(0));
@@ -175,6 +177,8 @@ async function play(p, vol, done, fromTap) {
         const buf = await ctx.decodeAudioData(bin.buffer.slice(0));
         const src = ctx.createBufferSource(), g = ctx.createGain();
         src.buffer = buf; g.gain.value = Math.max(0.1, Math.min(2, vol * 2));
+        /* segnale debole: la voce va e viene, a pezzi */
+        if (fx.weak) { const t0 = ctx.currentTime, base = g.gain.value; for (let t = 0.15; t < buf.duration; t += 0.18) if (Math.random() < 0.18 * (4 - fx.weak)) { g.gain.setValueAtTime(base * 0.05, t0 + t); g.gain.setValueAtTime(base, t0 + t + 0.08 + Math.random() * 0.12); } }
         src.connect(g); g.connect(ctx.destination); src.onended = end; src.start(); srcNode = src; playing = src; return;
       }
       else why = "AUDIO " + ctx.state.toUpperCase();
@@ -190,7 +194,7 @@ async function play(p, vol, done, fromTap) {
     playing = null;
     if (fromTap) { H.lcd && H.lcd(`RX ERROR ${from}: AUDIO BLOCKED (${err.name}${why ? ", " + why : ""})`); H.toast("Audio blocked by the device (" + err.name + ")"); end(); return; }
     if (err.name !== "NotAllowedError") { H.lcd && H.lcd(`RX ERROR ${from}: ${err.name} ${kind}${why ? " · " + why : ""}`); }
-    waiting = { p, vol, done }; H.toast("📢 Voice received: tap the screen to listen"); retryOnTap();
+    waiting = { p, vol, done, fx }; H.toast("📢 Voice received: tap the screen to listen"); retryOnTap();
   }
 }
 function stopPlay() {

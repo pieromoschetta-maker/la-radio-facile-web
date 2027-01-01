@@ -497,7 +497,7 @@ function fonetico() {
 
 /* ---------- RADIO (il simulatore è in inglese, le istruzioni degli esercizi in due lingue) ---------- */
 function radio() {
-  main.innerHTML = `<section class="band rband"><div class="rtools"><p class="rtip">📱↻ ${T2("Gira il telefono in orizzontale: la radio diventa più grande.","Turn your phone sideways: the radio gets bigger.")}</p><div class="rbar"><div class="seg modes" id="mode"><button data-mode="mis" class="on">Exercises</button><button data-mode="net">🌐 Online</button></div><button class="btn ghost" id="rfs">⛶ Full screen</button></div></div><div id="rad"></div><div class="rlay2"><div>
+  main.innerHTML = `<section class="band rband"><div class="rtools"><p class="rtip">📱↻ ${T2("Gira il telefono in orizzontale: la radio diventa più grande.","Turn your phone sideways: the radio gets bigger.")}</p><div class="rbar"><div class="seg modes" id="mode"><button data-mode="mis" class="on">Exercises</button><button data-mode="net">🌐 Online</button></div><button class="btn ghost" id="rpos" aria-label="Position: GPS or simulated"></button><button class="btn ghost" id="rfs">⛶ Full screen</button></div></div><div id="rad"></div><div class="rlay2"><div>
     <div id="pnet" hidden></div>
     <div id="pmis"><h2>Missions</h2><div class="seg" id="ms" style="margin-bottom:12px">${Radio.MISSIONS.map((m, i) => `<button data-mi="${m.id}">${i + 1}${store.radio[m.id] ? " ✓" : ""}</button>`).join("")}<button data-mi="">Free</button></div>
     <div class="mission" id="mis"></div>
@@ -508,9 +508,14 @@ function radio() {
       <li>${T2("<b>MENU</b> apre il menu DSC, <b>ENTER</b> o <b>▶</b> conferma e passa alla schermata dopo, <b>BACK</b> o <b>◀</b> torna indietro.","<b>MENU</b> opens the DSC menu, <b>ENTER</b> or <b>▶</b> confirms and goes to the next screen, <b>BACK</b> or <b>◀</b> goes back.")}</li>
       <li>${T2("<b>DISTRESS</b>: tocca il coperchio rosso per sollevarlo, poi tieni premuto 5 secondi: senti un bip a ogni secondo e poi l'allarme, segno che l'allerta è partita.","<b>DISTRESS</b>: tap the red cover to lift it, then hold for 5 seconds: you hear a beep every second and then the alarm, which means the alert has gone.")}</li>
       <li>${T2("<b>Microfono</b>: tieni premuto per parlare (tasto PTT) e rilascia; nelle missioni ti chiede che cosa dici.","<b>Microphone</b>: hold to talk (PTT button) and release; in the missions it asks you what you say.")}</li>
-      <li>${T2("Il canale 70 non compare: è solo per il DSC, mai per la voce.","Channel 70 does not appear: it is for DSC only, never for voice.")}</li></ul></details>
+      <li>${T2("Il canale 70 non compare: è solo per il DSC, mai per la voce.","Channel 70 does not appear: it is for DSC only, never for voice.")}</li>
+      <li>${T2("<b>📍 GPS</b>: la posizione sul display è quella vera del telefono o del computer (chiede il permesso all'accensione). <b>📍 SIM</b>: posizione simulata nel Solent.","<b>📍 GPS</b>: the position on the display is the real one of your phone or computer (it asks for permission when you switch on). <b>📍 SIM</b>: simulated position in the Solent.")}</li>
+      <li>${T2("Online la portata dipende da distanza e potenza: circa 25 miglia a 25 W, circa 8 a 1 W. Vicino al limite la voce arriva debole e a pezzi, oltre non arriva; il DSC arriva un po' più lontano. Se le radio sono a più di 60 miglia (lezione a distanza) conta solo la potenza, come se foste a 5 miglia.","Online, range depends on distance and power: about 25 miles at 25 W, about 8 at 1 W. Near the limit the voice is weak and broken, beyond it nothing arrives; DSC reaches a little further. If the radios are more than 60 miles apart (remote lesson), only power counts, as if you were 5 miles apart.")}</li></ul></details>
   </div></div></div></section>`;
   bindOnline();
+  /* posizione: GPS vero o simulata */
+  const rp = $("#rpos"), rpLabel = () => { rp.textContent = Radio.posMode() === "gps" ? "📍 GPS" : "📍 SIM"; };
+  rp.onclick = () => { Radio.setPosMode(Radio.posMode() === "gps" ? "sim" : "gps"); rpLabel(); }; rpLabel();
   /* schermo intero: vero fullscreen se il browser lo permette, altrimenti la radio copre tutta la pagina */
   const fs = $("#rfs"), rad = $("#rad");
   const tools = document.querySelector(".rbar");
@@ -554,7 +559,7 @@ function bindOnline() {
       <label class="fl">Room code<input id="nroom" type="text" autocomplete="off" maxlength="20" value="${esc(cfg.room)}" placeholder="e.g. SRC-JANUARY"></label>
       <label class="fl">Boat name<input id="nname" type="text" autocomplete="off" maxlength="10" value="${esc(cfg.name)}" placeholder="e.g. ALBA"></label>
       <label class="fl">MMSI (9 digits)<input id="nmmsi" type="text" inputmode="numeric" maxlength="9" autocomplete="off" value="${esc(cfg.mmsi)}" placeholder="e.g. 247123456"></label>
-      <label class="ck"><input id="nok" type="checkbox" ${cfg.ok ? "checked" : ""}> <span>${T2("Ho capito: la mia voce arriva a chi è nella stanza. Non viene salvata sul server. Non dire dati personali.","I understand: my voice reaches whoever is in the room. It is not stored on the server. Do not say personal details.")}</span></label>
+      <label class="ck"><input id="nok" type="checkbox" ${cfg.ok ? "checked" : ""}> <span>${T2("Ho capito: la mia voce arriva a chi è nella stanza e, con 📍 GPS, anche la mia posizione vera. Niente viene salvato sul server. Non dire dati personali.","I understand: my voice reaches whoever is in the room and, with 📍 GPS, also my real position. Nothing is stored on the server. Do not say personal details.")}</span></label>
       ${err ? `<p class="fail small">${esc(err)}</p>` : ""}
       <button class="btn" id="njoin">Join the room</button></div>`;
     $("#njoin").onclick = async () => {

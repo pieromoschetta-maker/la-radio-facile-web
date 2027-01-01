@@ -31,7 +31,7 @@ const nameOf = mmsi => (st.peers.find(p => p[1] === mmsi) || [])[0] || mmsi;
 function add(e) { e.t = now(); st.log.unshift(e); if (st.log.length > 80) st.log.pop(); }
 function netIn(m) {
   const from = m.name || m.from;
-  st.seen[m.from] = { t: now(), ch: m.ch };
+  st.seen[m.from] = { t: now(), ch: m.ch, pw: m.pw };
   if (m.type === "voice") {
     add({ k: "voice", from, ch: m.ch, dur: m.dur, msg: m });
     if (st.all || m.ch === st.ch) { queue.push(m); next(); }
@@ -59,6 +59,9 @@ function netIn(m) {
   }
   draw();
 }
+/* potenza di chi trasmette: 25 W sui canali di porto e nave-nave in evidenza, per correggere l'allievo */
+const LOWCH = [6, 8, 72, 77, 80, 37, 12, 14, 67, 69, 73];
+const pwTag = (pw, ch) => !pw ? "" : pw === 25 && LOWCH.includes(+ch) ? `<b class="fail" title="${T("Su questo canale di solito basta 1 W","1 W is usually enough on this channel")}">25 W ⚠</b>` : pw + " W";
 /* una voce alla volta, come in radio */
 function next() {
   if (busy || !queue.length) return;
@@ -105,7 +108,7 @@ function form(err = "") {
     st = fresh();
     try {
       await Online.join(room, name, mmsi, s => { if (!st) return; if (s.status === "on" || s.status === "reconnecting") { st.peers = s.peers; st.link = s.status; draw(); } else if (s.status === "err") { st = null; form(s.msg || T("Connessione persa. Riprova.","Connection lost. Try again.")); } },
-        { netIn, setNet: () => {}, toast: t => { st.note = t; draw(); }, lcd: t => { st.note = t; add({ k: "err", from: "RX", txt: t }); draw(); }, release: pttUp, held: () => cgHeld, pos: () => "", audioCtx: ctx }, "cg");
+        { netIn, setNet: () => {}, toast: t => { st.note = t; draw(); }, lcd: t => { st.note = t; add({ k: "err", from: "RX", txt: t }); draw(); }, release: pttUp, held: () => cgHeld, pos: () => "", pw: () => 25, audioCtx: ctx }, "cg");
       st.on = true; draw();
     } catch (e) { form(e.message); }
   };
@@ -140,7 +143,7 @@ function draw() {
         <h3>${T("A tutte le navi","All ships")}</h3>
         <div class="cgrow"><button class="btn ghost" data-all="SAFETY">SÉCURITÉ (Safety)</button><button class="btn ghost" data-all="URGENCY">PAN-PAN (Urgency)</button></div>
         <h3>${T("Barche collegate","Boats connected")}</h3>
-        ${boats.length ? boats.map(b => `<div class="cgb"><div><b>${esc(b[0])}</b> · ${esc(b[1])}${st.seen[b[1]] ? `<br><span class="small mute">${T("ultimo segnale","last heard")} ${esc(st.seen[b[1]].t)}${st.seen[b[1]].ch ? " · CH " + pad(st.seen[b[1]].ch) : ""}</span>` : ""}</div>
+        ${boats.length ? boats.map(b => `<div class="cgb"><div><b>${esc(b[0])}</b> · ${esc(b[1])}${st.seen[b[1]] ? `<br><span class="small mute">${T("ultimo segnale","last heard")} ${esc(st.seen[b[1]].t)}${st.seen[b[1]].ch ? " · CH " + pad(st.seen[b[1]].ch) : ""}${st.seen[b[1]].pw ? " · " + pwTag(st.seen[b[1]].pw, st.seen[b[1]].ch) : ""}</span>` : ""}</div>
           <div class="cgrow"><select data-cat="${esc(b[1])}">${["ROUTINE","SAFETY","URGENCY"].map(c => `<option ${(st.sel[b[1]] || {}).cat === c ? "selected" : ""}>${c}</option>`).join("")}</select><select data-wch="${esc(b[1])}">${chOpts((st.sel[b[1]] || {}).wch || 72)}</select>
           <button class="btn ghost" data-call="${esc(b[1])}">${T("Chiama","Call")}</button><button class="btn ghost" data-pos="${esc(b[1])}">${T("Posizione","Position")}</button></div></div>`).join("")
         : `<p class="mute small">${T("Nessuna barca ancora. Gli allievi entrano da Radio → 🌐 Online con il codice","No boats yet. Students join from Radio → 🌐 Online with the code")} <b>${esc(cfg.room)}</b>.</p>`}
@@ -148,7 +151,7 @@ function draw() {
       <div class="cgcol">
         <h3>${T("Traffico radio","Radio traffic")}</h3>
         <ol class="cglog">${st.log.map((e, i) => `<li class="${e.k}"><span class="t">${esc(e.t)}</span>
-          ${e.k === "voice" ? `🎙 <b>${esc(e.from)}</b> · CH ${pad(e.ch)} · ${esc(e.dur)} s <button class="lk" data-play="${i}">▶ ${T("ascolta","play")}</button>`
+          ${e.k === "voice" ? `🎙 <b>${esc(e.from)}</b> · CH ${pad(e.ch)} · ${pwTag(e.msg && e.msg.pw, e.ch)} · ${esc(e.dur)} s <button class="lk" data-play="${i}">▶ ${T("ascolta","play")}</button>`
           : `<b>${esc(e.from)}</b>${e.to ? " → " + esc(e.to) : ""} · ${esc(e.txt)}`}
           ${e.ackable ? `<button class="lk" data-ack="${i}">${T("Rispondi ACK","Reply ACK")}</button>` : ""}</li>`).join("") || `<li class="mute">${T("Ancora nessun traffico.","No traffic yet.")}</li>`}</ol>
       </div>

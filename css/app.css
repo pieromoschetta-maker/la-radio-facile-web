@@ -610,3 +610,9 @@ dialog.langpick .lp .btn[data-l="it"]{background:var(--sea)}
 .cty .sos{background:#d7261e14;border-left:5px solid var(--ko);padding:12px 14px;border-radius:10px;margin:16px 0}
 .cty .sos b{color:var(--ko);margin-right:4px}
 .ctrio.big p{font:400 15px/1.45 var(--f);letter-spacing:0;text-transform:none}
+.lcd .psrc{font-size:.85em;opacity:.8}
+body.on-radio #rpos,body.on-radio .rlay2 .btn.ghost{background:transparent;color:var(--gink);border-color:#ffffff40}
+.rbar #rpos{min-height:44px;padding:0 12px;font-size:15px;flex:none}
+body.on-radio .peers li{background:#0b0f12;color:var(--gink);border-color:#ffffff26}
+body.on-radio .rlay2 input[type=text]{background:#0b0f12;color:var(--gink);border-color:#ffffff33}
+.rbar .modes button{white-space:nowrap}@media (max-width:420px){.rbar .btn,.rbar .modes button{font-size:14px;padding:0 8px}}
