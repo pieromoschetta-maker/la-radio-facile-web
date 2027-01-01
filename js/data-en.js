@@ -242,20 +242,29 @@ const study = {
   ],
   6: [
     { h: "What is Distress?", k: "Cos'è il Distress", p: [
-      "«A ship, aircraft or other vehicle, or a person, is threatened by grave and imminent danger and requires immediate assistance.»",
-      "Key words: grave and imminent danger, requiring immediate assistance.",
+      "Key words: <b>grave and imminent danger</b>, <b>requires immediate assistance</b>.",
       "The sequence is always: 1 DSC alert (red button), 2 MAYDAY by voice on 16."
-    ]},
+    ], lead: { tag: "The definition", t: "Distress", col: "#d7261e", q: "«A ship, aircraft or other vehicle, or a person, is threatened by grave and imminent danger and requires immediate assistance.»", qs: "" } },
     { h: "How to send the DSC alert", k: "Come inviare l'allerta DSC", p: [
       "Radio on → choose the nature of distress → lift the cover → hold DISTRESS down for about 5 seconds.",
-      "The alert carries MMSI, position, time and type of distress.",
-      "Natures: Fire/explosion, Flooding, Collision, Grounding, Capsizing, Sinking, Adrift, Abandoning ship, Piracy, MOB.",
-      "If you are unsure or have no time, do not choose: it goes out as Undesignated distress and you explain everything by voice."
+      "The alert carries MMSI, position, time and type of distress."
+    ], box: [
+      { tag: "DSC MENU", t: "Nature of Distress: the menu choices", col: "#d7261e",
+        intro: "In the DSC Menu, before pressing DISTRESS, choose the nature of the danger. The entries may vary slightly from radio to radio.",
+        tb: [["Fire", "Fire or explosion on board"], ["Flooding", "Water coming in, a hole in the hull"], ["Collision", "Collision with a vessel or object"], ["Grounding", "Running aground, touching bottom"], ["Capsizing", "The vessel has turned over"], ["Sinking", "The vessel is going down"], ["Adrift", "Drifting without control"], ["Abandoning ship", "Crew leaving the vessel"], ["Piracy", "Attack by pirates"], ["MOB", "Man overboard: a person has fallen into the water"]], th: ["DISTRESS · the nature", "Meaning"] },
+      { tag: "If in doubt", t: "Undesignated distress", col: "#b85d00",
+        intro: "If you are in doubt or have no time, do not waste seconds choosing: press and hold DISTRESS for about 5 seconds. It goes out as an Undesignated distress, and then you explain everything by voice in the Mayday." }
     ]},
     { h: "The Mayday by voice: MIRPDANIO", k: "Il Mayday a voce: MIRPDANIO", mirp: true, p: [
       "Channel 16, high power 25 W, slow and clear.",
       "M Mayday ×3 · I Identification: name ×3, call sign and MMSI · R Repetition: Mayday + name, call sign and MMSI · P Position · D Distress · A Assistance · N Number of persons · I other Information · O Over.",
       "Sending a false Mayday is an offence."
+   
+    ], box: [
+      { tag: "Complete example", t: "A complete Mayday", col: "#d7261e", lt: [["M", "MAYDAY, MAYDAY, MAYDAY"], ["I", "This is HIDEAWAY, HIDEAWAY, HIDEAWAY<br>Call sign MNHT2 (Mike November Hotel Tango Two), MMSI 235899980 (two three five eight nine nine nine eight zero)"], ["R", "MAYDAY HIDEAWAY, MNHT2 (Mike November Hotel Tango Two), 235899980 (two three five eight nine nine nine eight zero)"], ["P", "Our position is 50°24.59′N 003°26.30′W (five zero degrees two four decimal five nine minutes north, zero zero three degrees two six decimal three zero minutes west)"], ["D", "We are sinking"], ["A", "We require immediate assistance"], ["N", "There are three persons on board"], ["I", "We have hit a submerged object"], ["O", "Over"]],
+        intro: "<b>Learn it by heart and say it out loud.</b> In an emergency you do not improvise: you recite." },
+      { tag: "Did you know?", t: "SOS does not mean «Save Our Ship»", col: "#0b6e8a",
+        intro: "It is not an abbreviation of any phrase: it was chosen in 1906 because in Morse it is very simple (··· ––– ···). By voice you say Mayday." }
     ]},
     { h: "What happens next", k: "Cosa succede dopo", p: [
       "The DSC alert repeats itself until it is acknowledged.",
@@ -280,6 +289,13 @@ const study = {
       "With Class D the relay is by voice only: there is no DSC Relay function.",
       "It also applies to something you see, for example a flare, with an approximate position.",
       "Pass on only what you heard: do not make anything up."
+   
+    ], box: [
+      { tag: "DSC MENU · Class D", t: "The relay is by voice only", col: "#1b6e36",
+        fig: ["relay-menu", "Classe D: la funzione DISTRESS RELAY non c'è. MAYDAY RELAY solo a voce, canale 16, alta potenza", "Class D: no DISTRESS RELAY function. MAYDAY RELAY by voice only, channel 16, high power"],
+        p: ["<b>Mayday Relay</b>: a «radio bridge», used when you receive a distress call that has not reached the Coastguard. Wait about 5 minutes.",
+            "<b>Sighting a flare</b>: most likely there is no message to relay: send a Mayday Relay with your position and the bearing of the flare, without waiting 5 minutes."] },
+      { tag: "Complete example", t: "Mayday relay", col: "#d7261e", lt: [["", "MAYDAY RELAY, MAYDAY RELAY, MAYDAY RELAY"], ["", "ALL STATIONS, ALL STATIONS, ALL STATIONS"], ["", "This is SPY, SPY, SPY, call sign 2NJY (Two November Juliett Yankee), MMSI 235899987 (two three five eight nine nine nine eight seven)"], ["", "MAYDAY motor yacht JAZZ, call sign 2VCX3 (Two Victor Charlie X-ray Three), MMSI 234000679 (two three four zero zero zero six seven nine)"], ["", "Position 50°12.42′N 002°15.73′W (five zero degrees one two decimal four two minutes north, zero zero two degrees one five decimal seven three minutes west)"], ["", "Sinking, require immediate assistance"], ["", "Three persons on board, liferaft launched"], ["", "Over"]] }
     ]}
   ],
   7: [

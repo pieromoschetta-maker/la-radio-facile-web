@@ -680,3 +680,13 @@ ol.cmd li::before{content:counter(c);flex:none;width:26px;height:26px;border-rad
 .sbox .prio{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:10px 0 4px}
 .sbox .prio span{font:700 14px var(--fc);color:#fff;border-radius:99px;padding:4px 10px}
 .sbox .prio b{opacity:.5}
+.sbox blockquote.defq{margin:8px 0 2px;font:600 20px/1.35 var(--f);color:var(--bc);border-left:5px solid var(--bc);padding:4px 0 4px 14px}
+:root:not([data-theme=light]) .sbox blockquote.defq{color:light-dark(var(--bc),#ffb3ae)}
+.sbox blockquote.defq span{display:block;font:400 15px/1.45 var(--f);color:var(--ink,inherit);opacity:.85;margin-top:8px}
+.sbox table.ntb{width:100%;border-collapse:collapse;margin-top:8px;font-size:15px}
+.sbox table.ntb th{background:#0f2a44;color:#fff;text-align:left;padding:6px 8px;font:700 13px var(--fc);letter-spacing:.5px}
+.sbox table.ntb td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.sbox table.ntb td:first-child{width:28px;color:var(--bc);font-weight:700}
+.sbox .dlg.lt p{display:flex;gap:10px}
+.sbox .dlg.lt i{font-style:normal;flex:none;width:24px;height:24px;border-radius:6px;background:#d7261e;color:#fff;text-align:center;font:700 14px/24px var(--fc)}
+.sbox .fig{margin:10px 0 0}
