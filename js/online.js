@@ -152,12 +152,54 @@ function stopRec(discard, channel, extra) {
     if (!blob.size) { H.toast("No audio recorded: check the microphone permission"); return; }
     if (blob.size > MAX_BYTES) { H.toast("Message too long: talk for less than " + MAX_SEC + " seconds."); return; }
     const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
-    const res = await send(Object.assign({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 }, extra || {}));
-    if (H.sent) H.sent(Object.assign({ ch: channel, dur: Math.round(dur * 10) / 10, ok: res === "ok", mime: blob.type, audio: b64 }, extra || {}));
+    /* la voce parte anche in PCM μ-law 7 kHz: ogni telefono e computer la riproduce, qualunque formato abbia registrato chi parla */
+    const pcm = await toPcm(blob);
+    const v = { ch: channel, dur: Math.round(dur * 10) / 10 };
+    if (pcm) { v.pcm = pcm; v.rate = PCM_RATE; }
+    if (!pcm || pcm.length + b64.length < 190000) { v.mime = blob.type; v.audio = b64; }   // formato originale per le app vecchie, se c'è posto
+    else { v.mime = blob.type; v.audio = ""; }   // le app vecchie mostrano «non riproducibile» invece di bloccarsi
+    const res = await send(Object.assign({ type: "voice" }, v, extra || {}));
+    if (H.sent) H.sent(Object.assign({ ok: res === "ok" }, v, extra || {}));
     H.toast(res === "ok" ? `Voice sent · ${dur.toFixed(1)} s · CH ${String(channel).padStart(2, "0")}` : "Voice NOT sent (" + res + "): try again");
   };
   try { r.requestData && r.requestData(); } catch (e) {}
   setTimeout(() => { try { r.stop(); } catch (e) {} }, 120);   // l'ultimo pezzo di voce non viene tagliato
+}
+/* ---- PCM μ-law 7 kHz: codificato e decodificato qui, senza dipendere dai codec del telefono ---- */
+const PCM_RATE = 7000;   // 7 kHz: tutta la banda della voce VHF (fino a 3,5 kHz), e 20 s stanno sotto il limite di Supabase (circa 250 KB)
+let tmpCtx = null;
+const ulawEnc = x => { let s = Math.round(Math.max(-1, Math.min(1, x)) * 32635); const sign = s < 0 ? 0x80 : 0; if (sign) s = -s; s += 132; let e = 7; for (let m = 0x4000; (s & m) === 0 && e > 0; m >>= 1) e--; return ~(sign | (e << 4) | ((s >> (e + 3)) & 0x0f)) & 0xff; };
+const ULAW = new Float32Array(256).map((_, i) => { const u = ~i & 0xff, e = (u >> 4) & 7; const t = ((((u & 0x0f) << 3) + 132) << e) - 132; return (u & 0x80 ? -t : t) / 32768; });
+async function toPcm(blob) {
+  try {
+    const ctx = (H.audioCtx && H.audioCtx()) || tmpCtx || (tmpCtx = new (window.AudioContext || window.webkitAudioContext)());
+    const data = await blob.arrayBuffer();
+    const buf = await new Promise((ok, ko) => { const pr = ctx.decodeAudioData(data, ok, ko); if (pr && pr.catch) pr.catch(ko); });
+    const d = buf.getChannelData(0), r = buf.sampleRate / PCM_RATE, n = Math.floor(d.length / r);
+    if (n < PCM_RATE * 0.2) return null;
+    let peak = 0; for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
+    const g = peak > 0.02 ? Math.min(6, 0.9 / peak) : 1;   // volume uniforme tra telefoni e computer
+    const out = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r)); let t = 0; for (let j = a; j < b; j++) t += d[j]; out[i] = ulawEnc(t / (b - a) * g); }
+    let bin = ""; for (let i = 0; i < n; i += 8192) bin += String.fromCharCode.apply(null, out.subarray(i, i + 8192));
+    return btoa(bin);
+  } catch (e) { return null; }
+}
+/* dal PCM a un AudioBuffer alla frequenza del contesto (interpolazione lineare), oppure a un WAV per <audio> */
+function pcmSamples(p) { const u = Uint8Array.from(atob(p.pcm), c => c.charCodeAt(0)), f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) f[i] = ULAW[u[i]]; return f; }
+function pcmBuffer(ctx, p) {
+  const f = pcmSamples(p), r = ctx.sampleRate / (p.rate || PCM_RATE), n = Math.floor(f.length * r);
+  const b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) { const x = i / r, a = Math.floor(x), t = x - a; d[i] = (f[a] || 0) * (1 - t) + (f[a + 1] || 0) * t; }
+  return b;
+}
+function pcmWav(p) {
+  const f = pcmSamples(p), rate = p.rate || PCM_RATE, ab = new ArrayBuffer(44 + f.length * 2), v = new DataView(ab);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + f.length * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, f.length * 2, true);
+  for (let i = 0; i < f.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f[i])) * 32767, true);
+  return new Uint8Array(ab);
 }
 /* riproduzione: prima con WebAudio (contesto riattivato e controllato), poi con <audio>;
    se il telefono blocca tutto, il messaggio resta in attesa e parte al primo tocco */
@@ -171,14 +213,15 @@ async function play(p, vol, done, fromTap, fx) {
   fx = fx || {};
   stopPlay();
   let finished = false; const end = () => { if (finished) return; finished = true; srcNode = null; playing = null; done && done(); };
-  const bin = Uint8Array.from(atob(p.audio), c => c.charCodeAt(0));
   const ctx = H.audioCtx && H.audioCtx(); let why = "";
-  const from = p.name || p.from || "?", kind = (p.mime || "?").split(";")[0];
+  const from = p.name || p.from || "?", kind = p.pcm ? "PCM" : (p.mime || "?").split(";")[0];
+  if (!p.pcm && !p.audio) { end(); return; }
+  let bin = null; const raw = () => bin || (bin = p.pcm ? pcmWav(p) : Uint8Array.from(atob(p.audio), c => c.charCodeAt(0)));
   if (ctx) {
     try {
       if (ctx.state !== "running") { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 400))]); }
       if (ctx.state === "running") {
-        const buf = await ctx.decodeAudioData(bin.buffer.slice(0));
+        const buf = p.pcm ? pcmBuffer(ctx, p) : await ctx.decodeAudioData(raw().buffer.slice(0));
         const src = ctx.createBufferSource(), g = ctx.createGain();
         src.buffer = buf; g.gain.value = Math.max(0.1, Math.min(2, vol * 2));
         /* segnale debole: la voce va e viene, a pezzi */
@@ -188,7 +231,7 @@ async function play(p, vol, done, fromTap, fx) {
       else why = "AUDIO " + ctx.state.toUpperCase();
     } catch (e) { why = "DECODE " + (e.name || "ERROR"); /* provo con <audio> */ }
   }
-  const url = URL.createObjectURL(new Blob([bin], { type: (p.mime || "audio/webm").split(";")[0] }));
+  const url = URL.createObjectURL(new Blob([raw()], { type: p.pcm ? "audio/wav" : (p.mime || "audio/webm").split(";")[0] }));
   const a = new Audio(); a.src = url; a.volume = 1; a.preload = "auto";
   a.onended = () => { URL.revokeObjectURL(url); end(); };
   a.onerror = () => { const c = a.error ? a.error.code : "?"; H.lcd && H.lcd(`RX ERROR ${from}: CANNOT PLAY ${kind} (${why ? why + ", " : ""}MEDIA ${c})`); H.toast("Voice received but this device cannot play it (" + kind + ")"); end(); };

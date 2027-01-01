@@ -551,7 +551,7 @@ function radio() {
     catch (e) { rad.classList.add("fsm"); document.body.classList.add("fsm-on"); }
     fsLabel();
   };
-  document.onfullscreenchange = fsLabel;
+  document.onfullscreenchange = () => { fsLabel(); const nx = document.getElementById("navtex"); if (nx) (document.fullscreenElement || document.body).appendChild(nx); };
   document.addEventListener("keydown", e => { if (e.key === "Escape" && rad.classList.contains("fsm")) exitFs(); });
   const sel = id => { document.querySelectorAll("#ms button").forEach(b => b.classList.toggle("on", b.dataset.mi === id)); Radio.start(id || null); };
   Radio.mount($("#rad"), $("#mis"), id => { store.radio[id] = 1; save(); const b = document.querySelector(`#ms [data-mi="${id}"]`); if (b && !b.textContent.includes("✓")) b.textContent += " ✓"; });

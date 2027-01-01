@@ -499,10 +499,12 @@ function showSay() {
   });
 }
 
+/* a schermo intero si vede solo la radio: avvisi e NAVTEX vanno dentro l'elemento a schermo intero */
+const host = () => document.fullscreenElement || document.webkitFullscreenElement || document.body;
 function toast(t) {
   document.querySelector(".toast")?.remove();
   const d = document.createElement("div"); d.className = "toast"; d.textContent = t; d.setAttribute("role", "status");
-  document.body.appendChild(d); setTimeout(() => d.remove(), 2200);
+  host().appendChild(d); setTimeout(() => d.remove(), 2200);
 }
 
 function start(id) {
@@ -678,7 +680,8 @@ function netIn(m) {
 /* NAVTEX ricevuto dalla stazione costiera: una stampa sullo schermo, finché non la chiudi */
 function showNavtex(text, id) {
   let d = document.getElementById("navtex");
-  if (!d) { d = document.createElement("div"); d.id = "navtex"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "NAVTEX"); document.body.appendChild(d); }
+  if (!d) { d = document.createElement("div"); d.id = "navtex"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "NAVTEX"); }
+  host().appendChild(d);
   d.innerHTML = '<div class="nvx"><div class="nvh"><b>NAVTEX · 518 kHz</b><button type="button" aria-label="Close">✕</button></div><pre></pre></div>';
   d.querySelector("pre").textContent = text;
   d.querySelector("button").onclick = () => d.remove();

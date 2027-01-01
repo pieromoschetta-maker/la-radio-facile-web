@@ -116,11 +116,12 @@ function netIn(m) {
       up("alerts"); break; }
     case "ind":
       if (toMe) SND.call();
-      if (b && m.cat === "URGENCY" && b.status !== "DISTRESS") b.status = "URGENCY";
+      if (b && toMe && (m.cat === "URGENCY" || m.cat === "SAFETY")) priAlert(m, b, m.cat);
+      else if (b && m.cat === "URGENCY" && b.status !== "DISTRESS") b.status = "URGENCY";
       logE({ type: "DSC IND", ch: 70, from, to, txt: `${m.cat} · WORK CH ${chName(+m.wch)}`, ackable: toMe ? { to: m.from, wch: m.wch, as: m.to } : null }); break;
     case "ack": if (toMe) SND.ack(); logE({ type: "DSC ACK", ch: 70, from, to, txt: `ABLE · CH ${chName(+m.wch)}` }); break;
     case "all":
-      SND.all(); if (b && m.cat === "URGENCY" && b.status !== "DISTRESS") b.status = "URGENCY";
+      SND.all(); if (b && (m.cat === "URGENCY" || m.cat === "SAFETY")) priAlert(m, b, m.cat);
       logE({ type: "DSC ALL", ch: 70, from, to: "ALL SHIPS", txt: `${m.cat} · CH 16` }); break;
     case "posreq": logE({ type: "DSC POSREQ", ch: 70, from, to, txt: T("richiesta posizione", "position request") }); break;
     case "pos": if (toMe) SND.ack(); logE({ type: "DSC POS", ch: 70, from, to, txt: m.pos }); break;
@@ -168,11 +169,24 @@ function cmdAck(e) {
 const x3 = s => `${s} ${s} ${s}`;
 const SCRIPT = {
   voice: a => `MAYDAY, ${x3(a.name)}, THIS IS ${x3(cfg.name)}, RECEIVED MAYDAY.`,
+  uvoice: a => `PAN PAN, ${x3(a.name)}, THIS IS ${x3(cfg.name)}, RECEIVED PAN PAN. OVER.`,
   silence: () => `MAYDAY, ALL STATIONS ALL STATIONS ALL STATIONS, THIS IS ${cfg.name}, SEELONCE MAYDAY.`,
   relay: a => `MAYDAY RELAY ×3, ALL STATIONS ×3, THIS IS ${x3(cfg.name)}. MAYDAY ${a.name}, MMSI ${a.from}, POSITION ${a.pos}, ${a.nature}. ALL VESSELS IN THE AREA KEEP A SHARP LOOKOUT AND REPORT TO ${cfg.name}. OVER.`,
   feenee: a => `MAYDAY, ALL STATIONS ×3, THIS IS ${x3(cfg.name)}, ${hhmm()} UTC, ${a.name}, SEELONCE FEENEE.`
 };
 const STEPS = [["rx", "DSC RX"], ["dack", "DSC ACK"], ["voice", "RECEIVED MAYDAY"], ["silence", "SEELONCE MAYDAY"], ["relay", "MAYDAY RELAY"], ["feenee", "SEELONCE FEENEE"]];
+/* URGENCY (PAN PAN) e SAFETY (SÉCURITÉ): scheda come il distress, con i loro passi */
+const USTEPS = [["rx", "DSC RX"], ["listen", "LISTEN CH 16"], ["uvoice", "RECEIVED PAN PAN"], ["uclose", "CLOSE"]];
+const SSTEPS = [["rx", "DSC RX"], ["listen", "LISTEN CH 16"], ["uclose", "CLOSE"]];
+const stepsOf = a => a.kind === "urgency" ? USTEPS : a.kind === "safety" ? SSTEPS : STEPS;
+function priAlert(m, b, cat) {
+  const kind = cat === "URGENCY" ? "urgency" : "safety", from = m.name || m.from;
+  const open = st.alerts.find(a => a.from === m.from && a.kind === kind && !a.closed);
+  if (open) { open.n = (open.n || 1) + 1; open.wch = m.wch || open.wch; }
+  else st.alerts.unshift({ kind, from: m.from, name: from, nature: cat, pos: m.pos || "", wch: m.wch, n: 1, steps: { rx: utc() }, t0: Date.now() });
+  if (b && b.status !== "DISTRESS" && (kind === "urgency" || b.status !== "URGENCY")) b.status = kind.toUpperCase();
+  up("alerts"); up("boats");
+}
 function step(i, k) {
   const a = st.alerts[i]; if (!a || a.steps[k]) return;
   setRole("cg");
@@ -182,10 +196,11 @@ function step(i, k) {
     logE({ type: "TX DSC RELAY", ch: 70, from: cfg.name, to: "ALL SHIPS", txt: `DISTRESS RELAY · ${a.name} · ${a.nature} · ${a.pos}`, tx: true, hot: true }); }
   if (k === "silence") { st.sil = { about: a.from }; Online.api.ctl({ k: "seelonce", on: true, word: "MAYDAY", about: a.from, aboutName: a.name }); }
   if (k === "feenee") { st.sil = null; Online.api.ctl({ k: "seelonce", on: false, word: "FEENEE", about: a.from, aboutName: a.name }); }
-  if (SCRIPT[k]) { setTx(16); logE({ type: "VOICE SCRIPT", ch: 16, from: cfg.name, to: k === "voice" ? a.name : "ALL STATIONS", txt: SCRIPT[k](a), tx: true, hot: true }); }
+  if (SCRIPT[k]) { setTx(16); logE({ type: "VOICE SCRIPT", ch: 16, from: cfg.name, to: k === "voice" || k === "uvoice" ? a.name : "ALL STATIONS", txt: SCRIPT[k](a), tx: true, hot: true }); }
   a.steps[k] = utc();
-  if (k === "feenee") { a.closed = true; a.closedAt = Date.now(); const b = st.boats[a.from]; if (b) { b.status = "OK"; b.dpos = ""; } }
-  up("alerts"); up("boats"); up("chart");
+  if (k === "listen") { setTx(16); st.mon.add(16); }
+  if (k === "feenee" || k === "uclose") { a.closed = true; a.closedAt = Date.now(); const b = st.boats[a.from]; if (b && (k === "feenee" || b.status !== "DISTRESS")) { b.status = "OK"; b.dpos = ""; } }
+  up("alerts"); up("boats"); up("chart"); up("radio");
 }
 
 /* ---- ruolo, canale, avvisi, timer ---- */
@@ -209,7 +224,7 @@ function pttUp() {
   Online.api.stopRec(false, st.txch, Object.assign(idExtra(), { role: st.as }));
   up("radio"); setTimeout(next, 300);
 }
-function sent(v) { if (!st) return; logE({ type: "TX VOICE", ch: v.ch, from: v.name || ID().name, txt: `${v.dur} s${v.ok ? "" : " · NOT SENT"}`, msg: v.ok ? { audio: v.audio, mime: v.mime, name: v.name || ID().name, ch: v.ch, dur: v.dur, from: v.from || cfg.mmsi, pos: v.pos || "", pw: v.pw || 25 } : null, tx: true }); }
+function sent(v) { if (!st) return; logE({ type: "TX VOICE", ch: v.ch, from: v.name || ID().name, txt: `${v.dur} s${v.ok ? "" : " · NOT SENT"}`, msg: v.ok ? { audio: v.audio, mime: v.mime, pcm: v.pcm, rate: v.rate, name: v.name || ID().name, ch: v.ch, dur: v.dur, from: v.from || cfg.mmsi, pos: v.pos || "", pw: v.pw || 25 } : null, tx: true }); }
 
 /* ---- salva / stampa il giornale ---- */
 function csv() {
@@ -233,7 +248,32 @@ function printLog() {
     <p>${T("Stanza", "Room")} ${esc(cfg.room)} · ${new Date().toISOString().slice(0, 10)} · ${T("tempo esercitazione", "exercise time")} ${tmr()}</p>
     <table><thead><tr><th>UTC</th><th>CH</th><th>FROM</th><th>TO</th><th>TYPE</th><th>TEXT</th></tr></thead><tbody>
     ${st.log.slice().reverse().map(e => `<tr class="${e.hot ? "hot" : ""}"><td>${esc(e.utc)}</td><td>${e.ch ? chName(+e.ch) : ""}</td><td>${esc(e.from)}</td><td>${esc(e.to || "")}</td><td>${esc(e.type)}</td><td>${esc(e.txt)}${e.warn ? " ⚠ " + esc(e.warn) : ""}</td></tr>`).join("")}</tbody></table>
-    ${boats.length ? `<h2>${T("Note per il debriefing", "Debrief notes")}</h2><ul>${boats.filter(b => !b.fake).map(b => `<li><b>${esc(b.name)}</b> ${esc(b.mmsi)}: ${b.flags.length ? esc(b.flags.join(" · ")) : T("nessuna segnalazione automatica", "no automatic flags")}${evalText(b.mmsi) ? "<br>" + esc(evalText(b.mmsi)) : ""}</li>`).join("")}</ul>` : ""}`;
+    ${boats.length ? `<h2>${T("Note per il debriefing", "Debrief notes")}</h2><ul>${boats.filter(b => !b.fake).map(b => `<li><b>${esc(b.name)}</b> ${esc(b.mmsi)}: ${b.flags.length ? esc(b.flags.join(" · ")) : T("nessuna segnalazione automatica", "no automatic flags")}</li>`).join("")}</ul><p>${T("Le valutazioni si stampano a parte, una scheda per barca (scheda EVALUATION).", "Evaluations print separately, one sheet per vessel (EVALUATION tab).")}</p>` : ""}`;
+  document.body.classList.add("cgprinting"); window.print(); setTimeout(() => document.body.classList.remove("cgprinting"), 500);
+}
+
+/* scheda di valutazione: una pagina per allievo/radio, separata dal giornale */
+function printEval(which) {
+  const boats = Object.values(st.boats).filter(b => !b.fake && (which === "all" || b.mmsi === which));
+  if (!boats.length) return;
+  let p = document.getElementById("cgprint"); if (!p) { p = document.createElement("div"); p.id = "cgprint"; document.body.appendChild(p); }
+  const day = new Date().toISOString().slice(0, 10);
+  p.innerHTML = boats.map(b => {
+    const e = (st.ev && st.ev[b.mmsi]) || { c: {}, note: "" };
+    const mine = st.log.filter(x => x.from === b.name || x.to === b.name || x.from === b.mmsi).slice().reverse();
+    const n = v => EVAL().filter(([k]) => (e.c[k] || 0) === v).length;
+    return `<section class="evs">
+      <h1>${T("SCHEDA DI VALUTAZIONE", "EVALUATION SHEET")} · ${esc(b.name)} · MMSI ${esc(b.mmsi)}</h1>
+      <p>${T("Stanza", "Room")} ${esc(cfg.room)} · ${day} · ${T("Stazione costiera", "Coast station")} ${esc(cfg.name)} ${esc(cfg.mmsi)} · ${T("tempo esercitazione", "exercise time")} ${tmr()}</p>
+      <table><thead><tr><th>${T("Voce", "Item")}</th><th>${T("Che cosa si guarda", "What is checked")}</th><th style="width:60px">${T("Esito", "Result")}</th></tr></thead><tbody>
+      ${EVAL().map(([k, l, d]) => `<tr><td><b>${l}</b></td><td>${esc(d)}</td><td style="text-align:center;font-size:15px">${MARK[e.c[k] || 0]}</td></tr>`).join("")}</tbody></table>
+      <p><b>✓ ${n(1)}</b> · <b>✗ ${n(2)}</b> · – ${n(0)}</p>
+      <p><b>${T("Segnalazioni automatiche", "Automatic flags")}:</b> ${b.flags.length ? esc(b.flags.join(" · ")) : T("nessuna", "none")}</p>
+      <p><b>${T("Note per il debriefing", "Debrief notes")}:</b><br>${e.note ? esc(e.note).replace(/\n/g, "<br>") : "&nbsp;"}</p>
+      ${mine.length ? `<h2>${T("Traffico radio di questa barca", "Radio traffic of this vessel")}</h2><table><thead><tr><th>UTC</th><th>CH</th><th>FROM</th><th>TO</th><th>TYPE</th><th>TEXT</th></tr></thead><tbody>
+      ${mine.map(x => `<tr class="${x.hot ? "hot" : ""}"><td>${esc(x.utc)}</td><td>${x.ch ? chName(+x.ch) : ""}</td><td>${esc(x.from)}</td><td>${esc(x.to || "")}</td><td>${esc(x.type)}</td><td>${esc(x.txt)}${x.warn ? " ⚠ " + esc(x.warn) : ""}</td></tr>`).join("")}</tbody></table>` : ""}
+      <p class="sig">${T("Istruttore", "Instructor")} ____________________ &nbsp;&nbsp; ${T("Allievo", "Student")} ____________________</p>
+    </section>`; }).join("");
   document.body.classList.add("cgprinting"); window.print(); setTimeout(() => document.body.classList.remove("cgprinting"), 500);
 }
 
@@ -322,7 +362,7 @@ function flush() {
   if (d.has("log")) drawLog();
   if (d.has("scen")) drawScen();
   if (d.has("eval")) drawEval();
-  document.title = st.alerts.some(a => !a.closed && !a.steps.dack) ? "🚨 DISTRESS · " + cfg.name : T("Console stazione costiera", "Coast station console");
+  document.title = st.alerts.some(a => !a.kind && !a.closed && !a.steps.dack) ? "🚨 DISTRESS · " + cfg.name : T("Console stazione costiera", "Coast station console");
 }
 
 function drawTop() {
@@ -363,13 +403,19 @@ function drawAlerts() {
   const el = $("#p-alerts");
   const list = st.alerts.filter(a => !a.closed || Date.now() - a.closedAt < 600000);
   el.innerHTML = list.map(a => {
-    const i = st.alerts.indexOf(a), nextK = (STEPS.find(([k]) => !a.steps[k] && k !== "relay") || [])[0];
-    return `<article class="cgc-al ${a.closed ? "closed" : a.steps.dack ? "acked" : "hot"}">
-      <div class="cgc-alh"><b>${a.closed ? "✓ " : "🚨 "}DISTRESS · ${esc(a.name)}</b> <span>${esc(a.from)} · ${esc(a.nature)} · ${esc(a.pos)}${a.n > 1 ? ` · ×${a.n}` : ""}</span> <span class="cgc-age mono" data-age="${i}">${age(a)}</span></div>
-      <ol class="cgc-steps">${STEPS.map(([k, l]) => `<li class="${a.steps[k] ? "ok" : k === nextK ? "now" : ""}">${a.steps[k] ? `<span>✓ ${l}</span><small>${a.steps[k]}</small>`
+    const i = st.alerts.indexOf(a), SS = stepsOf(a), nextK = (SS.find(([k]) => !a.steps[k] && k !== "relay") || [])[0];
+    const pri = a.kind === "urgency" || a.kind === "safety";
+    const title = a.kind === "urgency" ? "URGENCY · PAN PAN" : a.kind === "safety" ? "SAFETY · SÉCURITÉ" : "DISTRESS";
+    const info = pri ? `${esc(a.from)}${a.wch ? " · WORK CH " + chName(+a.wch) : " · CH 16"}${a.pos ? " · " + esc(a.pos) : ""}${a.n > 1 ? ` · ×${a.n}` : ""}` : `${esc(a.from)} · ${esc(a.nature)} · ${esc(a.pos)}${a.n > 1 ? ` · ×${a.n}` : ""}`;
+    const hint = pri && !a.closed ? (nextK === "listen" ? T("Ascolta il messaggio a voce che segue sul 16 (o sul canale indicato).", "Listen to the voice message that follows on 16 (or on the channel given).")
+      : nextK === "uvoice" ? T("Se serve, rispondi a voce (PTT):", "If needed, reply by voice (PTT):") + " " + SCRIPT.uvoice(a) : nextK === "uclose" ? T("Quando il traffico è finito, chiudi la scheda.", "When the traffic is over, close the card.") : "") : "";
+    return `<article class="cgc-al ${a.kind || ""} ${a.closed ? "closed" : a.steps.dack || (pri && a.steps.listen) ? "acked" : "hot"}">
+      <div class="cgc-alh"><b>${a.closed ? "✓ " : a.kind === "safety" ? "⚠ " : a.kind === "urgency" ? "📣 " : "🚨 "}${title} · ${esc(a.name)}</b> <span>${info}</span> <span class="cgc-age mono" data-age="${i}">${age(a)}</span></div>
+      ${hint ? `<p class="cgc-script"><small>${esc(hint)}</small></p>` : ""}
+      <ol class="cgc-steps">${SS.map(([k, l]) => `<li class="${a.steps[k] ? "ok" : k === nextK ? "now" : ""}">${a.steps[k] ? `<span>✓ ${l}</span><small>${a.steps[k]}</small>`
         : a.closed || k === "rx" ? `<span>${l}</span>` : `<button data-step="${i}:${k}">${l}</button>`}</li>`).join("")}</ol>
-      ${!a.closed && nextK && SCRIPT[nextK] ? `<p class="cgc-script"><small>${nextK === "voice" ? T("Dopo il DSC ACK, a voce sul 16 (PTT):", "After the DSC ACK, by voice on 16 (PTT):") : T("Poi a voce sul 16 (PTT):", "Then by voice on 16 (PTT):")}</small> ${esc(SCRIPT[nextK](a))}</p>` : ""}
-      ${!a.closed && nextK === "dack" ? `<p class="cgc-script"><small>${T("Prossimo passo: premi DSC ACK, poi rispondi a voce sul 16:", "Next step: press DSC ACK, then reply by voice on 16:")}</small> ${esc(SCRIPT.voice(a))}</p>` : ""}
+      ${!pri && !a.closed && nextK && SCRIPT[nextK] ? `<p class="cgc-script"><small>${nextK === "voice" ? T("Dopo il DSC ACK, a voce sul 16 (PTT):", "After the DSC ACK, by voice on 16 (PTT):") : T("Poi a voce sul 16 (PTT):", "Then by voice on 16 (PTT):")}</small> ${esc(SCRIPT[nextK](a))}</p>` : ""}
+      ${!pri && !a.closed && nextK === "dack" ? `<p class="cgc-script"><small>${T("Prossimo passo: premi DSC ACK, poi rispondi a voce sul 16:", "Next step: press DSC ACK, then reply by voice on 16:")}</small> ${esc(SCRIPT.voice(a))}</p>` : ""}
     </article>`; }).join("");
   el.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { const [i, k] = b.dataset.step.split(":"); step(+i, k); });
 }
@@ -515,14 +561,14 @@ function fakeDsc(mmsi, o) {
   else { f.heard = utc().slice(0, 5); if (o.cat === "URGENCY") f.status = "URGENCY"; logE({ type: "SCEN DSC ALL", ch: 70, from: f.name, to: "ALL SHIPS", txt: `${o.cat} · CH 16`, tx: true }); up("boats"); up("chart"); }
 }
 function keepClip(m) {
-  st.cart.unshift({ id: Date.now(), name: m.name, from: m.from, pos: m.pos || "", pw: m.pw || 25, ch: m.ch, mime: m.mime, audio: m.audio, dur: m.dur, t: utc().slice(0, 5) });
+  st.cart.unshift({ id: Date.now(), name: m.name, from: m.from, pos: m.pos || "", pw: m.pw || 25, ch: m.ch, mime: m.mime, audio: m.audio, pcm: m.pcm, rate: m.rate, dur: m.dur, t: utc().slice(0, 5) });
   st.cart = st.cart.slice(0, 10);
   if (!saveJ("src-cg-cart", st.cart)) { st.cart = st.cart.slice(0, 4); saveJ("src-cg-cart", st.cart); note(T("Memoria piena: tengo solo gli ultimi messaggi.", "Storage full: only the latest clips are kept.")); }
   else note(T("Messaggio tenuto nel registratore (Scenari).", "Clip kept in the clip cart (Scenarios)."));
   up("scen");
 }
 function sendClip(c) {
-  Online.api.voice({ ch: c.ch, mime: c.mime, audio: c.audio, dur: c.dur, from: c.from, name: c.name, pos: c.pos, pw: c.pw || 25 }).then(r => note(r === "ok" ? T(`Messaggio inviato di nuovo come ${c.name} sul CH ${chName(+c.ch)}`, `Clip sent again as ${c.name} on CH ${chName(+c.ch)}`) : "NOT SENT: " + r));
+  Online.api.voice({ ch: c.ch, mime: c.mime, audio: c.audio, pcm: c.pcm, rate: c.rate, dur: c.dur, from: c.from, name: c.name, pos: c.pos, pw: c.pw || 25 }).then(r => note(r === "ok" ? T(`Messaggio inviato di nuovo come ${c.name} sul CH ${chName(+c.ch)}`, `Clip sent again as ${c.name} on CH ${chName(+c.ch)}`) : "NOT SENT: " + r));
   logE({ type: "SCEN VOICE", ch: c.ch, from: c.name, txt: `${c.dur} s · ${T("dal registratore", "from the clip cart")}`, msg: c, tx: true });
   st.act[c.ch] = Date.now(); up("radio");
 }
@@ -592,8 +638,10 @@ function drawEval() {
       <td class="nw">${[1, 2, 0].map(v => `<button class="cgc-mark m${v} ${(e.c[k] || 0) === v ? "on" : ""}" data-ev="${k}:${v}">${MARK[v]}</button>`).join("")}</td></tr>`).join("")}</tbody></table>
     <p class="small"><b>${T("Segnalazioni automatiche", "Automatic flags")}:</b> ${cur.flags.length ? esc(cur.flags.join(" · ")) : T("nessuna", "none")}</p>
     <label class="small mute">${T("Note per il debriefing", "Debrief notes")}<textarea id="evnote" rows="3">${esc(e.note)}</textarea></label>
-    <p class="small mute">${T("La valutazione entra nel giornale salvato e nella stampa.", "The evaluation goes into the saved log and the printout.")}</p>`;
+    <div class="cgc-row"><button class="cgc-btn" id="evpr">🖨 ${T("Stampa la scheda di", "Print the sheet of")} ${esc(cur.name)}</button><button class="cgc-btn ghost" id="evpra">🖨 ${T("Tutte le schede (una pagina per barca)", "All sheets (one page per vessel)")}</button></div>
+    <p class="small mute">${T("Ogni scheda si stampa da sola, con il traffico radio di quella barca. La valutazione resta anche nel giornale salvato.", "Each sheet prints on its own, with that vessel's radio traffic. The evaluation also stays in the saved log.")}</p>`;
   el.querySelectorAll("[data-evs]").forEach(b => b.onclick = () => { st.evSel = b.dataset.evs; up("eval"); });
+  $("#evpr").onclick = () => printEval(cur.mmsi); $("#evpra").onclick = () => printEval("all");
   el.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => { const [k, v] = b.dataset.ev.split(":"); e.c[k] = +v; saveJ(evKey(), st.ev); up("eval"); });
   $("#evnote").oninput = ev => { e.note = ev.target.value; clearTimeout(st.evT); st.evT = setTimeout(() => saveJ(evKey(), st.ev), 500); };
 }
