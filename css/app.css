@@ -670,3 +670,13 @@ ol.cmd li::before{content:counter(c);flex:none;width:26px;height:26px;border-rad
 .sbox .dlg .sw{font-family:var(--f);font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#ffcf99;margin:8px 0}
 .sbox .dlg .sw i{font-style:normal;background:#ff7a1a;color:#fff;border-radius:99px;padding:1px 8px;font-weight:700}
 .sbox .mmd{display:inline-block;font:700 17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;background:#0f2a44;color:#fff;padding:3px 10px;border-radius:6px;margin:3px 0}
+.sbox .calls{display:grid;gap:6px;margin-top:10px}
+.sbox .calls .ch{display:grid;grid-template-columns:1fr 24px 1fr;font:700 12px var(--fc);letter-spacing:1px;opacity:.7;text-align:center}
+.sbox .calls .cr{display:grid;grid-template-columns:1fr 24px 1fr;align-items:center;border-left:6px solid var(--cc);background:color-mix(in srgb,var(--cc) 10%,var(--bg));border-radius:10px;padding:8px 10px;gap:0 4px}
+.sbox .calls .cd{font:700 14px var(--fc);text-align:center}
+.sbox .calls .ca{text-align:center;color:var(--cc);font-weight:700}
+.sbox .calls .cv{font:800 18px var(--fc);color:#fff;background:var(--cc);border-radius:8px;text-align:center;padding:4px 6px;letter-spacing:.5px}
+.sbox .calls small{grid-column:1/-1;text-align:center;font-size:13px;opacity:.8;margin-top:4px}
+.sbox .prio{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:10px 0 4px}
+.sbox .prio span{font:700 14px var(--fc);color:#fff;border-radius:99px;padding:4px 10px}
+.sbox .prio b{opacity:.5}

@@ -223,8 +223,11 @@ const study = {
   5: [
     { h: "La gerarchia delle chiamate", p: [
       "Ogni chiamata si fa in due azioni: prima il segnale digitale (DSC, sul 70, non si parla), poi il messaggio a voce (sul 16 o sul canale di lavoro).",
-      "DISTRESS → MAYDAY. URGENCY all ships → PAN PAN. SAFETY all ships → SÉCURITÉ. INDIVIDUAL o GROUP → ROUTINE.",
-      "Priorità: Distress > Urgency > Safety > Routine. Sbagli priorità, sbagli procedura."
+      "Ogni chiamata DSC ha la sua parola a voce: guardala nella tabella qui sotto."
+    ], box: [
+      { tag: "DSC → VOICE", t: "Che cosa invii, che cosa dici", col: "#0f2a44", rows: [["DISTRESS", "MAYDAY", "Pericolo grave e imminente", "#d7261e"], ["URGENCY · all ships", "PAN PAN", "Urgenza per una persona o la barca", "#e8590c"], ["SAFETY · all ships", "SÉCURITÉ", "Sicurezza della navigazione o meteo", "#c99700"], ["INDIVIDUAL · GROUP", "ROUTINE", "Tutte le altre chiamate", "#1d4e89"]] },
+      { tag: "Priorità", t: "Distress > Urgency > Safety > Routine", col: "#d7261e", steps: ["Distress", "Urgency", "Safety", "Routine"],
+        intro: "<b>Sbagli priorità, sbagli procedura.</b>" }
     ]},
     { h: "Chiamata individuale di routine con DSC", p: [
       "MENU → DSC CALL → INDIVIDUAL.",
