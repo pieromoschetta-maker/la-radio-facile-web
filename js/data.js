@@ -19,9 +19,14 @@ const study = {
     { h: "Chi regola la radio di bordo", p: [
       "ITU (International Telecommunication Union): agenzia ONU che stabilisce i canali internazionali VHF e il funzionamento tecnico del GMDSS.",
       "IMO (International Maritime Organization): agenzia ONU per la sicurezza della navigazione; scrive e aggiorna la SOLAS.",
-      "SOLAS (Safety Of Life At Sea): convenzione nata dopo il Titanic; il capitolo IV impone radio e GMDSS alle navi SOLAS. Il diporto non commerciale ne è escluso.",
       "Regno Unito: Ofcom rilascia licenze, call sign e MMSI; MCA/HM Coastguard gestisce il soccorso 24 ore su 24; la RYA forma e rilascia l'SRC su delega.",
       "Italia: il MIMIT (ex MiSE) rilascia licenza di esercizio, MMSI e certificati; la Guardia Costiera coordina il soccorso (IMRCC a Roma, numero 1530)."
+    ], box: [
+      { tag: "La convenzione internazionale", t: "SOLAS", s: "Safety Of Life At Sea", col: "#1d4e89",
+        intro: "La convenzione internazionale sulla sicurezza della vita in mare, nata dopo il Titanic (1914); oggi vale la versione del 1974, aggiornata di continuo.",
+        p: ["L'IMO la scrive e la aggiorna.",
+            "Gli Stati che la firmano la fanno rispettare con le loro autorità marittime e Guardie Costiere.",
+            "Il capitolo IV impone radio e GMDSS alle navi SOLAS. Il diporto non commerciale ne è escluso, ma l'IMO lo incoraggia a partecipare al GMDSS."] }
     ]},
     { h: "A bordo servono tre cose", p: [
       "Una radio omologata (VHF-DSC Classe D, CE type-approved).",
@@ -29,10 +34,14 @@ const study = {
       "Il certificato dell'operatore: lo Short Range Certificate. Viene con te.",
       "Errore classico: confondere licenza e certificato."
     ]},
-    { h: "Licenza di stazione: Italia e Regno Unito", p: [
-      "Italia: MIMIT, si chiede su nautica.mimit.gov.it, legata all'unità da diporto, 10 anni, va aggiornata se cambiano dati o apparati. Call sign che inizia con I, MMSI che inizia con 247.",
-      "Regno Unito: Ofcom, gratuita online, legata alla barca, dati da confermare ogni 10 anni. Call sign come MVYQ8, MMSI che inizia con 232–235.",
+    { h: "Licenza di stazione e certificato dell'operatore", docs: true, countries: true, p: [
+      "Ogni Paese ha la sua autorità radio, i suoi moduli e i suoi costi; le procedure in mare invece sono le stesse dappertutto.",
       "Se vendi la barca nel Regno Unito il nuovo proprietario chiede una nuova licenza: call sign e MMSI restano alla barca."
+    ], box: [
+      { flag: "it", t: "Italia", s: "MIMIT · licenza di esercizio", col: "#1b6e36",
+        p: ["Si chiede su nautica.mimit.gov.it ed è legata all'unità da diporto.", "Vale 10 anni; va aggiornata se cambiano dati o apparati.", "Call sign che inizia con I, MMSI che inizia con 247."] },
+      { flag: "gb", t: "Regno Unito", s: "Ofcom · Ship Radio Licence", col: "#1d4e89",
+        p: ["Gratuita online, legata alla barca.", "Dati da confermare ogni 10 anni.", "Call sign come MVYQ8, MMSI che inizia con 232–235."] }
     ]},
     { h: "Call sign e licenza portatile", p: [
       "Il call sign (nominativo internazionale) identifica in modo unico la barca e la sua stazione radio. In radio: «Juliet – Mike Victor Yankee Quebec Eight».",
@@ -44,16 +53,24 @@ const study = {
       "In Italia il certificato limitato RTF (senza esame) non vale con il DSC attivo: serve un certificato GMDSS come l'SRC.",
       "La radio la usa chi ha il certificato, o chi è sotto la sua diretta supervisione."
     ]},
-    { h: "I 10 comandamenti: cosa non devi mai fare", p: [
-      "Trasmettere senza il permesso del comandante.",
-      "Trasmettere segnali di soccorso o di sicurezza falsi o ingannevoli.",
-      "Trasmettere senza identificarti.",
-      "Interferire con il traffico prioritario (soccorso, urgenza, sicurezza).",
-      "Trasmettere a tutti senza un destinatario preciso, salvo soccorso, urgenza o sicurezza.",
-      "Trasmettere musica; fare trasmissioni non necessarie; usare linguaggio volgare.",
-      "Usare canali non autorizzati; trasmettere da terra con un apparato marittimo.",
-      "Regole d'oro: ascolta prima di parlare, mai occupare il 16 senza motivo, in navigazione tieni l'ascolto sul 16.",
-      "Secrecy: è reato intercettare senza autorizzazione comunicazioni non destinate al pubblico."
+    { h: "I 10 comandamenti: cosa non devi mai fare", ol: true, p: [
+      "Non trasmettere senza il permesso del comandante.",
+      "Non trasmettere segnali di soccorso, urgenza o sicurezza falsi o ingannevoli.",
+      "Non trasmettere senza identificarti.",
+      "Non interferire con il traffico prioritario (soccorso, urgenza, sicurezza).",
+      "Non trasmettere a tutti senza aspettare risposta, salvo messaggi di soccorso, urgenza o sicurezza.",
+      "Non trasmettere musica.",
+      "Non fare trasmissioni non necessarie.",
+      "Non usare linguaggio volgare, indecente od osceno.",
+      "Non usare canali che non sei autorizzato a usare.",
+      "Non usare una radio marittima da terra per messaggi che vanno fatti per telefono, salvo che tu sia una stazione costiera autorizzata."
+    ], box: [
+      { tag: "Da ricordare", t: "Regole d'oro", col: "#1d4e89",
+        p: ["Ascolta prima di parlare.", "Non occupare mai il canale 16 senza motivo.", "Non chiamare mai senza identificarti.", "Ascolto radio: in navigazione tieni la radio accesa sul canale 16."] },
+      { tag: "Note", t: "Giornale radio", col: "#0b6e8a",
+        intro: "Le norme chiedono a ogni nave con impianto radio di annotare i messaggi di soccorso, urgenza e sicurezza inviati o ricevuti. Il diporto non ha un obbligo formale, ma è buona pratica annotare sul giornale di bordo i fatti radio importanti e la posizione del giorno." },
+      { tag: "Note", t: "Segretezza", col: "#4f2a7d",
+        intro: "Rispetta la riservatezza: è reato intercettare senza autorizzazione comunicazioni radio non destinate al pubblico." }
     ]}
   ],
   2: [
@@ -72,6 +89,12 @@ const study = {
       "VHF è «line of sight»: viaggia quasi in linea retta e non segue la curvatura terrestre.",
       "Oltre l'orizzonte radio il segnale non arriva.",
       "Con alta pressione e mare calmo, a volte la VHF arriva molto più lontano del previsto."
+    ], box: [
+      { tag: "Due modi di propagazione", t: "MF e HF", col: "#1b6e36",
+        p: ["<b>MF — onda di terra:</b> segue la curvatura terrestre; usata per il NAVTEX.",
+            "<b>HF — onda di cielo:</b> rimbalza sulla ionosfera e torna a terra molto lontano: portata lunghissima."] },
+      { tag: "Da ricordare", t: "Noi lavoriamo con la banda VHF", col: "#b85d00",
+        intro: "La definizione è <b>«line of sight»</b>: viaggia quasi in linea retta e non segue la curvatura terrestre. La tua radio VHF lavora a circa <b>156–162 MHz</b>." }
     ]},
     { h: "La portata: 3 × √h", p: [
       "Orizzonte radio in miglia nautiche = 3 × √(altezza dell'antenna in metri).",

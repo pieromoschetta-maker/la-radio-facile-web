@@ -13,13 +13,33 @@ const mark = (id, ok) => { const r = store.q[id] || { ok:0, ko:0 }; ok ? r.ok++ 
 const chStats = n => { const qs = D.quiz.filter(q => !n || q.ch === n); const done = qs.filter(q => store.q[q.id]?.last === 1).length; return { done, tot: qs.length, pct: Math.round(done / qs.length * 100) }; };
 const wrongs = () => D.quiz.filter(q => store.q[q.id]?.last === 0);
 const CTY = window.COUNTRIES || [];
+/* bandiere vere (immagini): le emoji delle bandiere su Windows si vedono come lettere */
+const FCODE = { UK:"gb", BVI:"vg", USA:"us" };
+const FL = (code, cls = "") => `<img class="flag ${cls}" src="img/flags/${FCODE[code] || String(code).toLowerCase()}.svg" alt="" loading="lazy">`;
+/* Tu · La tua barca · Identità: tre colori e tre disegni, sempre uguali */
+const TRIO_ICO = {
+  you: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21v-1.5A5.5 5.5 0 0 1 10.5 14h3a5.5 5.5 0 0 1 5.5 5.5V21"/>',
+  boat: '<path d="M12 3v12M12 4l6 9h-6M12 6l-5 7h5"/><path d="M3 16h18l-2.5 4h-13z"/>',
+  id: '<path d="M12 10v11M9 21h6"/><circle cx="12" cy="8" r="2"/><path d="M8.5 4.5a5 5 0 0 0 0 7M15.5 4.5a5 5 0 0 1 0 7M6 2a8.5 8.5 0 0 0 0 12M18 2a8.5 8.5 0 0 1 0 12"/>'
+};
+const trioCard = (k, title, sub, body) => `<div class="tcard t-${k}"><div class="th"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TRIO_ICO[k]}</svg><div><b>${title}</b><span>${sub}</span></div></div>${body ? `<p>${body}</p>` : ""}</div>`;
+const trio = (a = "", b = "", c = "", big = false) => `<div class="trio${big ? " big" : ""}">
+  ${trioCard("you", T("Tu","You"), T("Certificato dell'operatore (SRC)","Operator certificate (SRC)"), a || T("Viene con te, vale per tutta la vita.","Goes with you, valid for life."))}
+  ${trioCard("boat", T("La tua barca","Your boat"), T("Licenza di stazione","Ship station licence"), b || T("Resta con la barca.","Stays with the boat."))}
+  ${trioCard("id", T("Identità","Identity"), "Call sign · MMSI", c || T("Assegnati alla barca con la licenza.","Assigned to the boat with the licence."))}</div>`;
+const flagRow = (n = 14) => `<span class="flagrow">${CTY.slice(0, n).map(c => FL(c.code)).join("")}</span>`;
+/* riquadri delle schede (come nel libro) */
+const sbox = x => `<div class="sbox" style="--bc:${x.col || "var(--sea)"}">${x.tag ? `<span class="stag">${x.tag}</span>` : ""}<div class="sbh">${x.flag ? FL(x.flag === "gb" ? "UK" : x.flag.toUpperCase(), "big") : ""}<div><h4>${x.t}</h4>${x.s ? `<span class="ssub">${x.s}</span>` : ""}</div></div>${x.intro ? `<p>${x.intro}</p>` : ""}${x.p ? `<ul>${x.p.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}</div>`;
+const DOCS = () => sbox({ tag: T("Attenzione","Careful"), t: T("Due documenti, due cose diverse","Two documents, two different things"), col: "#b85d00",
+  p: [T("La <b>licenza di stazione</b> appartiene alla barca: le dà un call sign e un MMSI.","The <b>ship station licence</b> belongs to the boat: it gives the boat a call sign and an MMSI."),
+      T("Il <b>certificato dell'operatore</b> appartiene a te.","The <b>operator certificate</b> belongs to you.")] }) + trio();
 
 /* ---------- testata ---------- */
 const APP = "Marine Radio Made Easy";
 const TITLES = { radio:"RADIO · VHF-DSC simulator", istruttore:"COASTGUARD console", home:APP, studio:T("Studio","Study"), schede:T("Schede rapide","Quick cards"), quiz:"Quiz", esame:T("Simulazione d'esame","Mock exam"), pratica:T("Pratica","Practice"), quale:T("Quale procedura?","Which procedure?"), scenari:T("Scenari d'esame","Exam scenarios"), fonetico:T("Alfabeto fonetico","Phonetic alphabet"), ripasso:T("Ripasso errori","Review mistakes"), paesi:T("Licenze Paese per Paese","Licences by country") };
 function head(r) {
   const cty = r.startsWith("paese-") && CTY.find(c => c.code === r.slice(6));
-  const t = r.startsWith("cap-") ? T("Capitolo ","Chapter ") + r.slice(4) : r.startsWith("proc-") ? T("Procedura","Procedure") : cty ? cty.flag + " " + cty.name : TITLES[r] || APP;
+  const t = r.startsWith("cap-") ? T("Capitolo ","Chapter ") + r.slice(4) : r.startsWith("proc-") ? T("Procedura","Procedure") : cty ? cty.name : TITLES[r] || APP;
   $("#ttl").textContent = t;
   $("#back").hidden = r === "home" || ["studio","quiz","pratica","radio"].includes(r);
   const tab = r.startsWith("cap-") || r === "schede" || r === "paesi" || r.startsWith("paese-") ? "studio" : r === "esame" || r === "ripasso" ? "quiz" : r.startsWith("proc-") || ["quale","scenari","fonetico"].includes(r) ? "pratica" : r;
@@ -69,9 +89,11 @@ const FIG = {
   "AIS": ["ais", "Sul plotter vedi le navi vicine con nome, rotta e velocità", "On the plotter you see nearby ships with name, course and speed"],
   "Soccorso organizzato": ["allerta", "Dall'EPIRB ai soccorsi: satelliti, stazione a terra, MCC, RCC", "From the EPIRB to the rescuers: satellites, ground station, MCC, RCC"]
 };
+/* figure che vanno prima di quella principale (come nel libro) */
+const PRE = { "Come viaggiano le onde": ["mfhf", "Due modi di propagazione: l'onda di terra (MF) e l'onda di cielo (HF)", "Two ways of propagation: the ground wave (MF) and the sky wave (HF)"] };
 const EXTRA = { "SART": ["sart-radar", "Sul radar: 12 puntini, poi archi, poi cerchi", "On radar: 12 dots, then arcs, then circles"], "EPIRB": ["epirb-cat", "Categoria 1 (float-free): si sgancia e si attiva da sola", "Category 1 (float-free): it frees itself and switches on"] };
 /* in inglese le illustrazioni del libro inglese (cartella img/en) */
-const EN_IMG = new Set(["itu-imo","a-bordo","callsign","certificato","chi-usa","bande","onde","portata","classi","mirpdanio","priorita","capture","antenne","setup","rilevamento","simplex","marina","gmdss-schema","dsc-menu","mmsi","gerarchia","dsc-invia","gruppo","distress-seq","dopo","silenzio","falso","relay","urgency","securite","gmdss","aree","epirb","epirb-cat","epirb-hex","plb","allerta","sart-radar","sart","mob","navtex","ais","copertina"]);
+const EN_IMG = new Set(["mfhf","itu-imo","a-bordo","callsign","certificato","chi-usa","bande","onde","portata","classi","mirpdanio","priorita","capture","antenne","setup","rilevamento","simplex","marina","gmdss-schema","dsc-menu","mmsi","gerarchia","dsc-invia","gruppo","distress-seq","dopo","silenzio","falso","relay","urgency","securite","gmdss","aree","epirb","epirb-cat","epirb-hex","plb","allerta","sart-radar","sart","mob","navtex","ais","copertina"]);
 const IMG = n => EN && EN_IMG.has(n) ? `img/en/${n}.webp` : `img/${n}.webp`;
 const cap = f => EN ? f[2] : f[1];
 /* Libro su Amazon: sostituire con la pagina del libro (ASIN) quando c'è. */
@@ -148,7 +170,7 @@ function home() {
   const totR = D.chapters.reduce((a, x) => a + chRead(x.n).r, 0), totT = D.chapters.reduce((a, x) => a + D.study[x.n].length, 0);
   const mDone = Radio.MISSIONS.filter(m => store.radio[m.id]).length, mTot = Radio.MISSIONS.length;
   const nextM = Radio.MISSIONS.filter(m => !store.radio[m.id]).slice(0, 3);
-  main.innerHTML = `<div class="hello"><h1>${T("Esame SRC","SRC exam")}</h1><p>${T("Scegli cosa fare oggi.","Choose what to do today.")}</p></div>
+  main.innerHTML = `<div class="hello"><h1>${T("Preparati all'esame","Get ready for the exam")}</h1><p>${T("Scegli cosa fare oggi.","Choose what to do today.")}</p></div>
   <div class="doors">
     <a class="door dstudy" href="#studio"><span class="dimg"><img src="${IMG("scena")}" alt="" loading="lazy"></span><span class="dk">${T("Lo studio","Study")}</span><b>${T("STUDIA","STUDY")}</b>
       <span class="dp">${T("Capitoli illustrati, quiz e simulazione d'esame","Illustrated chapters, quizzes and a mock exam")}</span>
@@ -177,7 +199,7 @@ function home() {
     <div class="ptiles">
       ${ptile("#pratica", "distress-seq", T("Procedure","Procedures"), T("Metti in ordine Mayday, Pan Pan, Sécurité e Relay","Put Mayday, Pan Pan, Sécurité and Relay in order"))}
       ${ptile("#quale", "gerarchia", T("Quale procedura?","Which procedure?"), T("20 situazioni: Mayday, Pan Pan o Sécurité?","20 situations: Mayday, Pan Pan or Sécurité?"))}
-      ${ptile("#paesi", "a-bordo", T("Licenze Paese per Paese","Licences by country"), T(`${CTY.length} Paesi: licenza, call sign, MMSI e numeri di emergenza`, `${CTY.length} countries: licence, call sign, MMSI and emergency numbers`))}
+      <a class="ptile pcty" href="#paesi"><span class="pflags">${CTY.slice(0, 9).map(c => FL(c.code)).join("")}</span><div><h3>${T("Licenze Paese per Paese","Licences by country")}</h3><p>${flagRow(8)}</p><p>${T(`${CTY.length} Paesi: licenza, call sign, MMSI e numeri di emergenza`, `${CTY.length} countries: licence, call sign, MMSI and emergency numbers`)}</p></div></a>
       ${ptile("#schede", "callsign", T("Schede rapide","Quick cards"), T("Le procedure in sintesi da tenere a bordo","The procedures in short, to keep on board"))}
     </div>
     <div class="bookbox"><a class="bbc" href="${BOOK_URL}" target="_blank" rel="noopener" aria-label="${T("Il libro La radio facile su Amazon","The book Marine Radio Made Easy on Amazon")}"><img src="${IMG("copertina")}" alt="${T("Copertina del libro La radio facile","Cover of the book Marine Radio Made Easy")}" loading="lazy"></a>
@@ -202,7 +224,7 @@ function studio() {
   main.innerHTML = `<section class="band"><h2>${T("I capitoli","The chapters")}</h2><p class="mute">${T("Ogni capitolo è fatto di schede brevi con un disegno. Segna «Ho capito» quando hai finito una scheda.","Each chapter is made of short cards with a picture. Tap «Got it» when you have finished a card.")}</p>
     <div class="cgrid">${D.chapters.map(x => chCard(x)).join("")}
     <a class="ccard" href="#schede"><div class="cimg">${chCover(9)}</div><div class="cb"><h3>${T("Schede rapide e glossario","Quick cards and glossary")}</h3><p>${T("Le procedure in sintesi, i canali e le parole inglesi da sapere.","The procedures in short, the channels and the radio phrases to know.")}</p></div></a>
-    <a class="ccard" href="#paesi"><div class="cimg ctyc"><span>${CTY.slice(0, 12).map(c => c.flag).join(" ")}</span></div><div class="cb"><h3>${T("Licenze Paese per Paese","Licences by country")}</h3><p>${T(`${CTY.length} schede: certificato, licenza di stazione, call sign, MMSI e numeri di emergenza.`, `${CTY.length} cards: operator certificate, station licence, call sign, MMSI and emergency numbers.`)}</p></div></a></div></section>`;
+    <a class="ccard" href="#paesi"><div class="cimg ctyc"><span>${CTY.slice(0, 12).map(c => FL(c.code)).join("")}</span></div><div class="cb"><h3>${flagRow(5)} ${T("Licenze Paese per Paese","Licences by country")}</h3><p>${T(`${CTY.length} schede: certificato, licenza di stazione, call sign, MMSI e numeri di emergenza.`, `${CTY.length} cards: operator certificate, station licence, call sign, MMSI and emergency numbers.`)}</p></div></a></div></section>`;
 }
 const table = (rows, h) => `<div class="scroll"><table><thead><tr><th>${h[0]}</th><th>${h[1]}</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td></tr>`).join("")}</tbody></table></div>`;
 const point = x => { const m = x.match(/^([^:]{2,48}):\s(.+)$/); return m ? `<li><b class="term">${m[1]}</b><span>${m[2]}</span></li>` : `<li><span>${x}</span></li>`; };
@@ -211,16 +233,20 @@ function chapter(n) {
   const c = D.chapters.find(x => x.n === n); if (!c) return home();
   store.lastCh = n; store.seen = store.seen || {}; save();
   const blocks = D.study[n].map((b, i) => { const f = FIG[b.k || b.h], ex = EXTRA[b.k || b.h], ok = store.seen[seenKey(n, i)];
-    const first = b.p.slice(0, 3), rest = b.p.slice(3);
+    const first = b.ol ? b.p : b.p.slice(0, 3), rest = b.ol ? [] : b.p.slice(3);
+    const pre = PRE[b.k || b.h];
     return `<article class="sx${ok ? " read" : ""}" id="s${i}"><header><span class="sn">${i + 1}</span><h3>${b.h}</h3></header>
+    ${pre ? fig(pre) : ""}${pre && b.box ? sbox(b.box[0]) : ""}
     ${fig(f)}
-    <ul class="pts">${first.map(point).join("")}</ul>
+    ${b.docs ? DOCS() : ""}
+    ${b.ol ? `<ol class="cmd">${first.map(t => `<li>${t}</li>`).join("")}</ol>` : `<ul class="pts">${first.map(point).join("")}</ul>`}
     ${rest.length ? `<details class="more"><summary>${rest.length === 1 ? T("Un altro punto","One more point") : T("Altri " + rest.length + " punti", rest.length + " more points")}</summary><ul class="pts">${rest.map(point).join("")}</ul></details>` : ""}
+    ${(b.box || []).slice(pre ? 1 : 0).map(sbox).join("")}
     ${ex ? fig(ex, "small") : ""}
     ${b.calc ? calcHTML() : ""}${b.phon ? `<div class="phon">${D.phonetic.map(p => `<div><b>${p[0]}</b>${p[1]}</div>`).join("")}${D.digits.map((d, k) => `<div><b>${k}</b>${d}</div>`).join("")}</div><p><a class="btn sea" href="#fonetico">${T("Allenati con l'alfabeto","Practise the alphabet")}</a></p>` : ""}
     ${b.chan ? table(D.channels, [T("Canale","Channel"), T("Uso","Use")]) : ""}${b.pw ? table(D.prowords, ["Proword", T("Significato","Meaning")]) : ""}
     ${b.mmsi ? mmsiHTML() : ""}${b.mirp ? `<p><a class="btn sea" href="#proc-mayday">${T("Allenati a mettere in ordine il Mayday","Practise putting the Mayday in order")}</a></p>` : ""}
-    ${b.countries ? `<p><a class="btn sea" href="#paesi">${T("Apri le schede dei Paesi","Open the country cards")} (${CTY.length})</a></p>` : ""}
+    ${b.countries ? `<a class="ctylink" href="#paesi">${flagRow(10)}<b>${T("Licenze Paese per Paese","Licences country by country")} (${CTY.length}) ›</b></a>` : ""}
     <button class="got" data-i="${i}" aria-pressed="${ok ? "true" : "false"}">${ok ? READ : GOT}</button></article>`; }).join("");
   const nx = D.chapters.find(x => x.n === n + 1), r = chRead(n);
   main.innerHTML = `<div class="chcover" style="--ca:${CH_COL[n][0]};--cb:${CH_COL[n][1]}"><div class="cvart">${chCover(n)}</div><div class="ov"><span class="kick">${T("Capitolo","Chapter")} ${n}</span><h1>${c.t}</h1><p>${c.s}</p>
@@ -284,11 +310,11 @@ function schede() {
 const REG = { "Europe":T("Europa","Europe"), "North America and Caribbean":T("Nord America e Caraibi","North America and Caribbean"), "Africa":"Africa", "Oceania":"Oceania" };
 function paesi() {
   const regs = [...new Set(CTY.map(c => c.region))];
-  main.innerHTML = `<section class="band"><h2>${T("Licenze Paese per Paese","Licences country by country")}</h2>
+  main.innerHTML = `<section class="band"><h2 class="ctyt">${flagRow(6)}<span>${T("Licenze Paese per Paese","Licences country by country")}</span></h2>
     <p>${T("Ogni Paese ha la sua autorità radio, i suoi moduli e i suoi costi. Le procedure in mare invece sono le stesse dappertutto.","Every country has its own radio authority, forms and fees. The procedures at sea, on the other hand, are international everywhere.")}</p>
     ${EN ? "" : `<p class="small mute">Le schede sono in inglese, dal libro «Marine Radio Made Easy».</p>`}
-    <div class="ctrio"><div><b>${T("Tu","You")}</b><span>${T("certificato dell'operatore (SRC)","operator certificate (SRC)")}</span></div><div><b>${T("La tua barca","Your boat")}</b><span>${T("licenza di stazione","ship station licence")}</span></div><div><b>${T("Identità","Identity")}</b><span>call sign · MMSI</span></div></div>
-    ${regs.map(r => `<h3 style="margin-top:22px">${REG[r] || r}</h3><div class="ctyl">${CTY.filter(c => c.region === r).map(c => `<a class="ctyi" href="#paese-${c.code}"><span class="fl" aria-hidden="true">${c.flag}</span><span><b>${c.name}</b><small>${c.title}</small></span></a>`).join("")}</div>`).join("")}
+    ${trio()}
+    ${regs.map(r => `<h3 style="margin-top:22px">${REG[r] || r}</h3><div class="ctyl">${CTY.filter(c => c.region === r).map(c => `<a class="ctyi" href="#paese-${c.code}">${FL(c.code)}<span><b>${c.name}</b><small>${c.title}</small></span></a>`).join("")}</div>`).join("")}
     <div class="sec" style="margin-top:24px"><h3>${T("Checklist della licenza radio","Ship Radio Licence checklist")}</h3><div class="check">${CHECK.map((c, i) => `<label><input type="checkbox" id="ck${i}">${c}</label>`).join("")}</div></div>
     <p class="small mute">${T("Le regole cambiano. Le schede sono state verificate sui siti ufficiali a dicembre 2026: prima di un lungo viaggio controlla con l'autorità di ogni Paese che visiti.","Rules change. These cards were checked on the official websites in December 2026: before a long trip, confirm the rules with the authority of every country you visit.")}</p></section>`;
 }
@@ -305,17 +331,14 @@ function paese(code) {
   const i = CTY.findIndex(c => c.code === code); if (i < 0) return paesi();
   const c = CTY[i], prev = CTY[i - 1], next = CTY[i + 1];
   const ul = a => `<ul class="pts">${a.map(x => `<li><span>${x}</span></li>`).join("")}</ul>`;
-  main.innerHTML = `<section class="band cty"><div class="ctyh"><span class="fl" aria-hidden="true">${c.flag}</span><div><span class="kick">${REG[c.region] || c.region} · ${c.code}</span><h1>${c.name}</h1><p>${c.title}</p></div></div>
-    <div class="ctrio big">
-      <div><b>${T("Tu · certificato dell'operatore","You · operator certificate")}</b><p>${c.operator}</p></div>
-      <div><b>${T("La tua barca · licenza di stazione","Your boat · station licence")}</b><p>${c.station}</p></div>
-      <div><b>${T("Identità · call sign e MMSI","Identity · call sign and MMSI")}</b><p>${c.identity}</p></div></div>
+  main.innerHTML = `<section class="band cty"><div class="ctyh">${FL(c.code, "hero")}<div><span class="kick">${REG[c.region] || c.region} · ${c.code}</span><h1>${c.name}</h1><p>${c.title}</p></div></div>
+    ${trio(c.operator, c.station, c.identity, true)}
     <h3>${T("Come ottenerla","How to get it")}</h3><ol class="steps">${c.steps.map(s => `<li>${s}</li>`).join("")}</ol>
     <div class="two"><div><h3>${T("Da sapere","Good to know")}</h3>${ul(c.good)}</div>${c.visiting.length ? `<div><h3>${T("In visita o in charter","Visiting or on charter")}</h3>${ul(c.visiting)}</div>` : ""}</div>
     <div class="sos"><b>${T("In emergenza","In an emergency")}</b> ${c.emergency}</div>
     <p class="small mute">${T("Fonti ufficiali","Official sources")}: ${c.sources}</p>
     ${EN ? "" : `<p class="small mute">Scheda in inglese, dal libro «Marine Radio Made Easy».</p>`}
-    <div class="row" style="margin-top:16px">${prev ? `<a class="btn ghost" href="#paese-${prev.code}">‹ ${prev.flag} ${prev.name}</a>` : ""}<a class="btn ghost" href="#paesi">${T("Tutti i Paesi","All countries")}</a>${next ? `<a class="btn ghost" href="#paese-${next.code}">${next.flag} ${next.name} ›</a>` : ""}</div></section>`;
+    <div class="row" style="margin-top:16px">${prev ? `<a class="btn ghost" href="#paese-${prev.code}">‹ ${FL(prev.code)} ${prev.name}</a>` : ""}<a class="btn ghost" href="#paesi">${T("Tutti i Paesi","All countries")}</a>${next ? `<a class="btn ghost" href="#paese-${next.code}">${FL(next.code)} ${next.name} ›</a>` : ""}</div></section>`;
 }
 
 /* ---------- QUIZ ---------- */
@@ -602,9 +625,9 @@ function langUI() {
   if (window.LANG_CHOSEN) return;
   /* primo avvio: scelta della lingua */
   const d = document.createElement("dialog"); d.className = "langpick";
-  d.innerHTML = `<img src="icons/icon-192.png" alt="" width="72" height="72"><h2>${APP}</h2><p class="mute">SRC exam · VHF-DSC simulator</p>
+  d.innerHTML = `<img src="icons/icon-192.png" alt="" width="72" height="72"><h2>${APP}</h2><p class="mute">Get ready for the exam · Preparati all'esame</p>
     <p><b>Choose your language</b><br><b>Scegli la lingua</b></p>
-    <div class="lp"><button class="btn" data-l="en">🇬🇧 English</button><button class="btn" data-l="it">🇮🇹 Italiano</button></div>
+    <div class="lp"><button class="btn" data-l="en">${FL("UK")} English</button><button class="btn" data-l="it">${FL("IT")} Italiano</button></div>
     <p class="small mute">You can change it any time with EN | IT at the top.<br>Puoi cambiarla quando vuoi con EN | IT in alto.</p>`;
   document.body.append(d); d.showModal();
   d.addEventListener("cancel", e => e.preventDefault());

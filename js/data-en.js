@@ -19,9 +19,14 @@ const study = {
     { h: "Who regulates the ship's radio", k: "Chi regola la radio di bordo", p: [
       "ITU (International Telecommunication Union): the United Nations agency that sets the international VHF channels and the technical operation of the GMDSS.",
       "IMO (International Maritime Organization): the United Nations agency for the safety of navigation; it writes and updates SOLAS.",
-      "SOLAS (Safety Of Life At Sea): the convention born after the Titanic; its chapter IV requires radio and GMDSS on SOLAS ships. Non-commercial pleasure craft are not included.",
       "In every country, three bodies: the radio authority (licence, call sign and MMSI), the Coastguard / MRCC (24-hour watch and rescue) and the training provider (SRC course and exam).",
       "Example, United Kingdom: Ofcom issues licences, call signs and MMSIs; HM Coastguard runs the rescue service; the RYA trains and issues the SRC."
+    ], box: [
+      { tag: "The international convention", t: "SOLAS", s: "Safety Of Life At Sea", col: "#1d4e89",
+        intro: "The international convention on the safety of ships, born after the Titanic (1914); today the 1974 version applies, continually updated.",
+        p: ["The IMO writes and updates it.",
+            "The States that sign it enforce it through their maritime authorities and Coastguards.",
+            "Chapter IV requires radio and GMDSS on SOLAS ships. Non-commercial pleasure craft are exempt, but the IMO encourages them to take part in the GMDSS."] }
     ]},
     { h: "What you need on board", k: "A bordo servono tre cose", p: [
       "An approved radio (VHF-DSC Class D, type-approved in your country).",
@@ -29,7 +34,7 @@ const study = {
       "The operator certificate: the Short Range Certificate. It belongs to you.",
       "Classic mistake: confusing the licence with the certificate."
     ]},
-    { h: "Licences country by country", countries: true, p: [
+    { h: "Ship station licence & operator certificate", docs: true, countries: true, p: [
       "Every country has its own radio authority, its own forms and its own fees: the procedures at sea, on the other hand, are international everywhere.",
       "Always check the rules of your boat's flag state, and of every country on your route, on the official website.",
       "On a charter, ask the base for the boat's licence, call sign and MMSI at check-in, and take your original SRC with you."
@@ -44,16 +49,24 @@ const study = {
       "Internationally it is the VHF-DSC Class D radio operator's certificate; some countries issue a national certificate of the same level.",
       "The radio must be used by the certificate holder, or under their direct supervision."
     ]},
-    { h: "The 10 commandments: what you must never do", p: [
-      "Transmit without the authority of the master of the vessel.",
-      "Transmit a false or misleading distress, urgency or safety signal.",
-      "Transmit without identifying your vessel.",
-      "Interfere with priority traffic (distress, urgency and safety).",
-      "Broadcast, i.e. transmit without expecting a reply, except for distress, urgency and safety messages.",
-      "Broadcast music; make unnecessary transmissions; use profane or obscene language.",
-      "Use channels you are not authorised to use; send from shore messages that belong on a telephone.",
-      "Golden rules: listen before you speak, never occupy channel 16 without a reason, keep a listening watch on 16 at sea.",
-      "Secrecy: it is an offence to intercept, without authorisation, radio communications not intended for the general public."
+    { h: "The 10 commandments: what you must never do", ol: true, p: [
+      "Do not transmit without the authority of the master of the vessel.",
+      "Do not transmit a false or misleading distress, urgency or safety signal.",
+      "Do not transmit without identifying your vessel.",
+      "Do not interfere with priority traffic (distress, urgency and safety).",
+      "Do not broadcast, i.e. transmit without expecting a reply, except for distress, urgency and safety messages.",
+      "Do not broadcast music.",
+      "Do not make unnecessary transmissions.",
+      "Do not use profane, indecent or obscene language.",
+      "Do not use frequencies (channels) you are not authorised to use.",
+      "Do not use a marine radio from shore to send messages that belong on a telephone, unless you are an authorised coast station."
+    ], box: [
+      { tag: "Remember", t: "Golden rules", col: "#1d4e89",
+        p: ["Listen before you speak.", "Never occupy channel 16 without a reason.", "Never call without identifying yourself.", "Listening watch: at sea, keep the radio switched on to channel 16."] },
+      { tag: "Notes", t: "Radio log", col: "#0b6e8a",
+        intro: "The regulations require every ship with radio equipment to log the distress, urgency and safety messages sent or received. Pleasure craft have no formal obligation, but it is good practice to note important radio events and the daily position in the ship's log." },
+      { tag: "Notes", t: "Secrecy", col: "#4f2a7d",
+        intro: "Protect privacy. It is an offence to intercept, without authorisation, radio communications that are not intended for the general public." }
     ]}
   ],
   2: [
@@ -72,6 +85,12 @@ const study = {
       "VHF is «line of sight»: it travels almost in a straight line and does not follow the curve of the Earth.",
       "Beyond the radio horizon the signal does not arrive.",
       "With high pressure and a calm sea, VHF sometimes reaches much further than expected."
+    ], box: [
+      { tag: "Two ways of propagation", t: "MF and HF", col: "#1b6e36",
+        p: ["<b>MF — ground wave</b> (surface wave): follows the Earth's surface by diffraction; used for NAVTEX.",
+            "<b>HF — sky wave:</b> refracted by the ionosphere and returned to Earth far from the transmitter: very long range."] },
+      { tag: "Remember", t: "We work on the VHF band", col: "#b85d00",
+        intro: "The definition is <b>«line of sight»</b>: it travels almost in a straight line and does not follow the curve of the Earth. Your VHF radio works at about <b>156–162 MHz</b>." }
     ]},
     { h: "Range: 3 × √h", k: "La portata: 3 × √h", p: [
       "Radio horizon in nautical miles = 3 × √(antenna height in metres).",
