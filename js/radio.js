@@ -675,6 +675,14 @@ function netIn(m) {
   }
   draw();
 }
+/* NAVTEX ricevuto dalla stazione costiera: una stampa sullo schermo, finché non la chiudi */
+function showNavtex(text, id) {
+  let d = document.getElementById("navtex");
+  if (!d) { d = document.createElement("div"); d.id = "navtex"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "NAVTEX"); document.body.appendChild(d); }
+  d.innerHTML = '<div class="nvx"><div class="nvh"><b>NAVTEX · 518 kHz</b><button type="button" aria-label="Close">✕</button></div><pre></pre></div>';
+  d.querySelector("pre").textContent = text;
+  d.querySelector("button").onclick = () => d.remove();
+}
 /* comandi di classe dalla console: valgono solo se arrivano dalla stazione costiera della stanza */
 function classCtl(m, meM, nm) {
   if (!net || !net.isCoast || !net.isCoast(m.from)) return;
@@ -690,6 +698,8 @@ function classCtl(m, meM, nm) {
     cls = { sil:null, muted:false }; if (s.alert) clearTimeout(s.alert.t); s.alert = null; stopRxAlarm(); s.rxDistress = null; s.pending = null; s.pendingGrp = null; s.menu = null; s.edit = null;
     if (s.tx) { s.tx = false; net.stopRec(true); }
     s.prev = s.ch; s.ch = 16; s.msg = "ROOM RESET BY " + nm + " · CH 16"; addLog("RX RESET " + nm);
+  } else if (m.k === "navtex" && m.text) {
+    showNavtex(String(m.text), m.id); SND.ack(); addLog("RX NAVTEX " + (m.id || nm)); if (s.on) s.msg = "NAVTEX RECEIVED " + (m.id || "");
   } else if (m.k === "ping") { beat(true); return; }
   else return;
   draw();

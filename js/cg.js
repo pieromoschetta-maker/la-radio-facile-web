@@ -38,8 +38,10 @@ const rep = (p, n) => Array.from({ length: n }, () => p).flat();
 const SND = { alarm: () => tones(rep([[2100, .25], [1300, .25]], 6)), call: () => tones([[880, .12, .08], [880, .12]], "sine", .1), ack: () => tones([[660, .1, .04], [880, .1, .04], [1100, .18]], "sine", .1), all: () => tones(rep([[1300, .2], [900, .2]], 3)) };
 
 /* ---- identità: Guardia Costiera o Marina ---- */
-const ID = () => st.as === "marina" ? { name: cfg.mname, mmsi: cfg.mmmsi } : { name: cfg.name, mmsi: cfg.mmsi };
-const idExtra = () => st.as === "marina" ? { from: cfg.mmmsi, name: cfg.mname } : {};
+/* le navi di scenario (finte) parlano dalla loro posizione e a 25 W: gli allievi le sentono secondo la portata */
+const fakeOf = () => st.as.startsWith("fake:") && st.boats[st.as.slice(5)];
+const ID = () => { const f = fakeOf(); return f ? { name: f.name, mmsi: f.mmsi } : st.as === "marina" ? { name: cfg.mname, mmsi: cfg.mmmsi } : { name: cfg.name, mmsi: cfg.mmsi }; };
+const idExtra = () => { const f = fakeOf(); return f ? { from: f.mmsi, name: f.name, pos: f.pos, pw: 25 } : st.as === "marina" ? { from: cfg.mmmsi, name: cfg.mname } : {}; };
 const mine = mmsi => mmsi === cfg.mmsi || mmsi === cfg.mmmsi;
 const idName = mmsi => mmsi === cfg.mmmsi ? cfg.mname : cfg.name;
 const isCoast = mmsi => /^00/.test(String(mmsi || ""));
@@ -62,7 +64,7 @@ function syncPeers(peers) {
   st.peers = peers;
   const here = new Set();
   peers.filter(p => p[2] !== "cg").forEach(p => { const b = boat(p[1], p[0]); if (b) { here.add(p[1]); if (!b.online) { b.online = true; logE({ type: "NET", from: b.name, txt: T("rientrata nella stanza", "back in the room") }); } } });
-  Object.values(st.boats).forEach(b => { if (b.online && !here.has(b.mmsi)) { b.online = false; logE({ type: "NET", from: b.name, txt: T("uscita dalla stanza o connessione persa", "left the room or lost the connection") }); } });
+  Object.values(st.boats).forEach(b => { if (b.online && !b.fake && !here.has(b.mmsi)) { b.online = false; logE({ type: "NET", from: b.name, txt: T("uscita dalla stanza o connessione persa", "left the room or lost the connection") }); } });
 }
 function flag(b, txt) { if (b && !b.flags.includes(txt)) b.flags.push(txt); }
 
@@ -187,7 +189,7 @@ function step(i, k) {
 }
 
 /* ---- ruolo, canale, avvisi, timer ---- */
-function setRole(r) { if ((r !== "cg" && r !== "marina") || st.as === r) return; st.as = r; setTx(r === "marina" ? 80 : 16); up("top"); up("radio"); }
+function setRole(r) { if (!(r === "cg" || r === "marina" || (r.startsWith("fake:") && st.boats[r.slice(5)])) || st.as === r) return; st.as = r; setTx(r === "marina" ? 80 : 16); up("top"); up("radio"); }
 function setTx(c) { if (!c || st.tx) return; st.txch = +c; up("radio"); }
 function note(t) { st.note = t; up("top"); clearTimeout(st.noteT); st.noteT = setTimeout(() => { if (st) { st.note = ""; up("top"); } }, 6000); }
 const tmr = () => { const t = st.timer, s = Math.floor((t.acc + (t.run ? Date.now() - t.t0 : 0)) / 1000); return pad(Math.floor(s / 60)) + ":" + pad(s % 60); };
@@ -207,11 +209,12 @@ function pttUp() {
   Online.api.stopRec(false, st.txch, Object.assign(idExtra(), { role: st.as }));
   up("radio"); setTimeout(next, 300);
 }
-function sent(v) { if (!st) return; logE({ type: "TX VOICE", ch: v.ch, from: v.name || ID().name, txt: `${v.dur} s${v.ok ? "" : " · NOT SENT"}`, msg: v.ok ? { audio: v.audio, mime: v.mime, name: v.name || ID().name, ch: v.ch } : null, tx: true }); }
+function sent(v) { if (!st) return; logE({ type: "TX VOICE", ch: v.ch, from: v.name || ID().name, txt: `${v.dur} s${v.ok ? "" : " · NOT SENT"}`, msg: v.ok ? { audio: v.audio, mime: v.mime, name: v.name || ID().name, ch: v.ch, dur: v.dur, from: v.from || cfg.mmsi, pos: v.pos || "", pw: v.pw || 25 } : null, tx: true }); }
 
 /* ---- salva / stampa il giornale ---- */
 function csv() {
-  const rows = [["UTC", "CH", "FROM", "TO", "TYPE", "TEXT", "NOTE"]].concat(st.log.slice().reverse().map(e => [e.utc, e.ch ? chName(+e.ch) : "", e.from || "", e.to || "", e.type, e.txt || "", e.warn || ""]));
+  const rows = [["UTC", "CH", "FROM", "TO", "TYPE", "TEXT", "NOTE"]].concat(st.log.slice().reverse().map(e => [e.utc, e.ch ? chName(+e.ch) : "", e.from || "", e.to || "", e.type, e.txt || "", e.warn || ""]),
+    Object.values(st.boats).filter(b => !b.fake).map(b => ["", "", b.name, "", "EVALUATION", evalText(b.mmsi), b.flags.join(" · ")]));
   return rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
 }
 async function exportLog() {
@@ -230,7 +233,7 @@ function printLog() {
     <p>${T("Stanza", "Room")} ${esc(cfg.room)} · ${new Date().toISOString().slice(0, 10)} · ${T("tempo esercitazione", "exercise time")} ${tmr()}</p>
     <table><thead><tr><th>UTC</th><th>CH</th><th>FROM</th><th>TO</th><th>TYPE</th><th>TEXT</th></tr></thead><tbody>
     ${st.log.slice().reverse().map(e => `<tr class="${e.hot ? "hot" : ""}"><td>${esc(e.utc)}</td><td>${e.ch ? chName(+e.ch) : ""}</td><td>${esc(e.from)}</td><td>${esc(e.to || "")}</td><td>${esc(e.type)}</td><td>${esc(e.txt)}${e.warn ? " ⚠ " + esc(e.warn) : ""}</td></tr>`).join("")}</tbody></table>
-    ${boats.length ? `<h2>${T("Note per il debriefing", "Debrief notes")}</h2><ul>${boats.map(b => `<li><b>${esc(b.name)}</b> ${esc(b.mmsi)}: ${b.flags.length ? esc(b.flags.join(" · ")) : T("nessuna segnalazione automatica", "no automatic flags")}</li>`).join("")}</ul>` : ""}`;
+    ${boats.length ? `<h2>${T("Note per il debriefing", "Debrief notes")}</h2><ul>${boats.filter(b => !b.fake).map(b => `<li><b>${esc(b.name)}</b> ${esc(b.mmsi)}: ${b.flags.length ? esc(b.flags.join(" · ")) : T("nessuna segnalazione automatica", "no automatic flags")}${evalText(b.mmsi) ? "<br>" + esc(evalText(b.mmsi)) : ""}</li>`).join("")}</ul>` : ""}`;
   document.body.classList.add("cgprinting"); window.print(); setTimeout(() => document.body.classList.remove("cgprinting"), 500);
 }
 
@@ -260,7 +263,7 @@ async function join() {
   if (mmsi === mmmsi) return form(T("Guardia Costiera e Marina devono avere MMSI diversi.", "Coastguard and Marina need different MMSIs."));
   cfg = { room, name, mmsi, mname, mmmsi }; try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {}
   root.innerHTML = `<section class="band"><p>${T("Connessione alla stanza", "Connecting to room")} ${esc(room)}…</p></section>`;
-  st = fresh(); st.log = loadLog(); st.seq = st.log.reduce((m, e) => Math.max(m, e.id || 0), 0);
+  st = fresh(); st.log = loadLog(); st.ev = loadJ(evKey(), {}); st.cart = loadJ("src-cg-cart", []); st.seq = st.log.reduce((m, e) => Math.max(m, e.id || 0), 0);
   const mySt = st;
   try {
     await Online.join(room, name, mmsi, s => {
@@ -286,13 +289,15 @@ function mount() {
       <section class="cgc-pan cgc-boats"><h3>VESSELS <span class="mute" id="nboats"></span></h3><div id="p-boats"></div></section>
       <section class="cgc-pan cgc-chart"><h3>CHART <span class="mute small">${T("posizioni simulate · cerchi = portata voce (1 W ≈ 8 NM, 25 W ≈ 25 NM)", "simulated positions · rings = voice range (1 W ≈ 8 NM, 25 W ≈ 25 NM)")}</span></h3><div id="p-chart"></div></section>
       <section class="cgc-pan cgc-radio" id="p-radio"></section>
-      <section class="cgc-pan cgc-log"><h3>RADIO LOG
-        <span class="cgc-lf"><button class="cgc-chip on" data-lf="all">ALL</button><button class="cgc-chip" data-lf="dsc">DSC</button><button class="cgc-chip" data-lf="voice">VOICE</button><button class="cgc-chip" data-lf="hot">DISTRESS</button></span></h3>
-        <ol class="cgc-loglist" id="p-log"></ol></section>
+      <section class="cgc-pan cgc-log"><h3 class="cgc-tabs" role="tablist"><button class="cgc-tab on" data-tab="log" role="tab">RADIO LOG</button><button class="cgc-tab" data-tab="scen" role="tab">SCENARIOS</button><button class="cgc-tab" data-tab="eval" role="tab">EVALUATION</button>
+        <span class="cgc-lf" id="lf"><button class="cgc-chip on" data-lf="all">ALL</button><button class="cgc-chip" data-lf="dsc">DSC</button><button class="cgc-chip" data-lf="voice">VOICE</button><button class="cgc-chip" data-lf="hot">DISTRESS</button></span></h3>
+        <ol class="cgc-loglist" id="p-log"></ol><div id="p-scen" hidden></div><div id="p-eval" hidden></div></section>
     </div></section>`;
   buildRadio();
+  root.querySelectorAll("[data-tab]").forEach(bn => bn.onclick = () => { st.tab = bn.dataset.tab; root.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === bn));
+    $("#p-log").hidden = st.tab !== "log"; $("#lf").hidden = st.tab !== "log"; $("#p-scen").hidden = st.tab !== "scen"; $("#p-eval").hidden = st.tab !== "eval"; up(st.tab); });
   root.querySelectorAll("[data-lf]").forEach(bn => bn.onclick = () => { st.lf = bn.dataset.lf; root.querySelectorAll("[data-lf]").forEach(x => x.classList.toggle("on", x === bn)); up("log"); });
-  ["top", "alerts", "boats", "chart", "radio", "log"].forEach(up);
+  ["top", "alerts", "boats", "chart", "radio", "log", "scen", "eval"].forEach(up);
   clearInterval(tick);
   tick = setInterval(() => {
     if (!st) return;
@@ -315,6 +320,8 @@ function flush() {
   if (d.has("chart")) drawChart();
   if (d.has("radio")) drawRadio();
   if (d.has("log")) drawLog();
+  if (d.has("scen")) drawScen();
+  if (d.has("eval")) drawEval();
   document.title = st.alerts.some(a => !a.closed && !a.steps.dack) ? "🚨 DISTRESS · " + cfg.name : T("Console stazione costiera", "Coast station console");
 }
 
@@ -325,6 +332,7 @@ function drawTop() {
       <div class="cgc-roles" role="tablist" aria-label="${T("Trasmetti come", "Transmit as")}">
         <button class="cgc-role ${st.as === "cg" ? "on" : ""}" data-role="cg" role="tab" aria-selected="${st.as === "cg"}"><b>${esc(cfg.name)}</b><small>COASTGUARD · ${esc(cfg.mmsi)}</small></button>
         <button class="cgc-role m ${st.as === "marina" ? "on" : ""}" data-role="marina" role="tab" aria-selected="${st.as === "marina"}"><b>${esc(cfg.mname)}</b><small>MARINA · ${esc(cfg.mmmsi)}</small></button>
+        ${Object.values(st.boats).filter(b => b.fake).map(b => `<button class="cgc-role f ${st.as === "fake:" + b.mmsi ? "on" : ""}" data-role="fake:${esc(b.mmsi)}" role="tab"><b>${esc(b.name)}</b><small>SCENARIO · ${esc(b.mmsi)}</small></button>`).join("")}
       </div>
       <div class="cgc-meta"><span class="led ${st.link === "on" ? "g" : "r"}"></span> ${T("Stanza", "Room")} <b>${esc(cfg.room)}</b> · ${boats} ${boats === 1 ? T("barca", "boat") : T("barche", "boats")} · <b id="clk">${utc()} UTC</b></div>
     </div>
@@ -453,7 +461,7 @@ function drawRadio() {
   const sel = $("#ctx"); if (sel && +sel.value !== st.txch) sel.value = st.txch;
   root.querySelectorAll("[data-q]").forEach(b => b.classList.toggle("on", +b.dataset.q === st.txch));
   const p = $("#cptt");
-  p.className = "cgc-ptt" + (st.tx ? " tx" : "") + (st.as === "marina" ? " m" : "");
+  p.className = "cgc-ptt" + (st.tx ? " tx" : "") + (st.as === "marina" ? " m" : "") + (fakeOf() ? " f" : "");
   p.innerHTML = st.tx ? `● TRANSMITTING · CH ${chName(st.txch)} · ${esc(id.name)} <small>${Math.floor((now - st.txAt) / 1000)} s</small>` : `🎙 PTT · CH ${chName(st.txch)} · ${esc(id.name)} <small>${T("tieni premuto per parlare", "hold to talk")}</small>`;
   $("#dxhint").textContent = dx ? T(`CH ${chName(st.txch)} duplex: la console continua ad ascoltare mentre trasmetti; tra barche questo canale non funziona.`, `CH ${chName(st.txch)} duplex: the console keeps listening while you transmit; between boats this channel does not work.`)
     : T(`CH ${chName(st.txch)} simplex: mentre trasmetti non ricevi su questo canale.`, `CH ${chName(st.txch)} simplex: while you transmit you do not receive on this channel.`);
@@ -469,10 +477,125 @@ function drawLog() {
   const top = el.scrollTop;
   el.innerHTML = show.map(e => `<li class="${e.tx ? "tx" : ""} ${e.hot ? "hot" : ""} ${/DSC/.test(e.type) ? "dsc" : ""} ${/VOICE/.test(e.type) ? "voice" : ""}">
     <span class="mono t">${esc(e.utc)}</span><span class="mono c">${e.ch ? chName(+e.ch) : ""}</span><span class="ty">${esc(e.type)}</span>
-    <span class="tt"><b>${esc(e.from || "")}</b>${e.to ? " → " + esc(e.to) : ""} · ${esc(e.txt || "")}${e.warn ? ` <span class="bad">⚠ ${esc(e.warn)}</span>` : ""}${e.msg ? ` <button class="lk" data-play="${e.id}">▶ ${T("ascolta", "play")}</button>` : ""}${e.ackable ? ` <button class="cgc-chip on" data-ack="${e.id}">ACK · CH ${chName(+e.ackable.wch)}</button>` : ""}</span></li>`).join("") || `<li class="mute">${T("Ancora nessun traffico.", "No traffic yet.")}</li>`;
+    <span class="tt"><b>${esc(e.from || "")}</b>${e.to ? " → " + esc(e.to) : ""} · ${esc(e.txt || "")}${e.warn ? ` <span class="bad">⚠ ${esc(e.warn)}</span>` : ""}${e.msg ? ` <button class="lk" data-play="${e.id}">▶ ${T("ascolta", "play")}</button>` : ""}${e.msg && e.tx ? ` <button class="lk" data-keep="${e.id}" title="${T("Tieni nel registratore degli scenari", "Keep in the scenario clip cart")}">⭐ ${T("tieni", "keep")}</button>` : ""}${e.ackable ? ` <button class="cgc-chip on" data-ack="${e.id}">ACK · CH ${chName(+e.ackable.wch)}</button>` : ""}</span></li>`).join("") || `<li class="mute">${T("Ancora nessun traffico.", "No traffic yet.")}</li>`;
   el.scrollTop = top;
   el.querySelectorAll("[data-play]").forEach(b => b.onclick = () => { const e = st.log.find(x => x.id === +b.dataset.play); if (e && e.msg) { queue.unshift(e.msg); next(); } });
+  el.querySelectorAll("[data-keep]").forEach(b => b.onclick = () => { const e = st.log.find(x => x.id === +b.dataset.keep); if (e && e.msg) keepClip(e.msg); });
   el.querySelectorAll("[data-ack]").forEach(b => b.onclick = () => { const e = st.log.find(x => x.id === +b.dataset.ack); if (e && e.ackable) cmdAck(e); });
+}
+
+/* ---- SCENARI: navi finte, registratore di messaggi, NAVTEX ---- */
+const loadJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch (e) { return d; } };
+const saveJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+const FAKE_NAMES = ["SEA WITCH", "BLUE HORIZON", "MORNING STAR", "SILVER GULL", "OCEAN SPIRIT", "NORTHERN LIGHT", "WAVE DANCER", "SOLENT BREEZE"];
+const NATURES = ["UNDESIGNATED", "FIRE", "FLOODING", "COLLISION", "GROUNDING", "LISTING", "SINKING", "DISABLED", "ABANDONING", "MOB"];
+const rnd = n => Math.floor(Math.random() * n);
+const rndPos = () => `50°${pad(40 + rnd(9))}.${rnd(10)}N 001°${pad(rnd(20))}.${rnd(10)}W`;
+const NAVTEX = () => [
+  [T("Avviso di burrasca", "Gale warning"), `ZCZC KB${pad(1 + rnd(99))}\n${utc().slice(0, 5).replace(":", "")} UTC\nGALE WARNING\nWIGHT PORTLAND: SOUTHWEST GALE FORCE 8 EXPECTED SOON.\nNNNN`],
+  [T("Avviso ai naviganti", "Navigational warning"), `ZCZC KA${pad(1 + rnd(99))}\nNAVIGATIONAL WARNING\nLARGE CONTAINER ADRIFT IN POSITION ${rndPos()}.\nVESSELS IN THE AREA KEEP A SHARP LOOKOUT.\nNNNN`],
+  [T("Previsioni", "Weather forecast"), `ZCZC KE${pad(1 + rnd(99))}\nWEATHER FORECAST NEXT 24 HOURS\nWIND SOUTHWEST 4 OR 5, INCREASING 6 LATER.\nSEA STATE MODERATE. RAIN LATER. VISIBILITY GOOD, BECOMING MODERATE.\nNNNN`],
+  [T("Ricerca e soccorso", "Search and rescue"), `ZCZC KD${pad(1 + rnd(99))}\nSAR INFORMATION\nPERSON IN WATER REPORTED NEAR ${rndPos()}.\nVESSELS IN THE AREA KEEP A SHARP LOOKOUT AND REPORT TO ${cfg.name}.\nNNNN`]
+];
+function addFake() {
+  const name = ($("#fname").value || "").toUpperCase().replace(/[^A-Z0-9 -]/g, "").trim(), mmsi = ($("#fmmsi").value || "").trim(), pos = ($("#fpos").value || "").trim().toUpperCase();
+  if (!name) return note(T("Scrivi il nome della nave di scenario.", "Type the scenario vessel's name."));
+  if (!/^[2-7]\d{8}$/.test(mmsi)) return note(T("MMSI di nave: 9 cifre, la prima da 2 a 7.", "Ship MMSI: 9 digits, the first from 2 to 7."));
+  if (!deg(pos)) return note(T("Posizione come 50°44.3N 001°08.2W.", "Position like 50°44.3N 001°08.2W."));
+  if (st.boats[mmsi] && !st.boats[mmsi].fake) return note(T("Questo MMSI è di una barca degli allievi.", "This MMSI belongs to a student boat."));
+  st.boats[mmsi] = { mmsi, name, pos, ch: 16, pw: 25, heard: "", status: "OK", online: true, flags: [], fake: true };
+  logE({ type: "SCENARIO", from: name, txt: T(`nave di scenario in ${pos}`, `scenario vessel at ${pos}`) });
+  ["top", "boats", "chart", "scen"].forEach(up);
+}
+function fakeDsc(mmsi, o) {
+  const f = st.boats[mmsi]; if (!f) return;
+  const m = Object.assign({ from: f.mmsi, name: f.name, pos: f.pos, pw: 25 }, o);
+  Online.api.dsc(m);
+  if (o.kind === "distress") { netIn(Object.assign({ type: "dsc" }, m)); st.log[0].type = "SCEN DISTRESS"; up("log"); }   // la console non riceve i propri messaggi: l'allarme lo creo qui
+  else { f.heard = utc().slice(0, 5); if (o.cat === "URGENCY") f.status = "URGENCY"; logE({ type: "SCEN DSC ALL", ch: 70, from: f.name, to: "ALL SHIPS", txt: `${o.cat} · CH 16`, tx: true }); up("boats"); up("chart"); }
+}
+function keepClip(m) {
+  st.cart.unshift({ id: Date.now(), name: m.name, from: m.from, pos: m.pos || "", pw: m.pw || 25, ch: m.ch, mime: m.mime, audio: m.audio, dur: m.dur, t: utc().slice(0, 5) });
+  st.cart = st.cart.slice(0, 10);
+  if (!saveJ("src-cg-cart", st.cart)) { st.cart = st.cart.slice(0, 4); saveJ("src-cg-cart", st.cart); note(T("Memoria piena: tengo solo gli ultimi messaggi.", "Storage full: only the latest clips are kept.")); }
+  else note(T("Messaggio tenuto nel registratore (Scenari).", "Clip kept in the clip cart (Scenarios)."));
+  up("scen");
+}
+function sendClip(c) {
+  Online.api.voice({ ch: c.ch, mime: c.mime, audio: c.audio, dur: c.dur, from: c.from, name: c.name, pos: c.pos, pw: c.pw || 25 }).then(r => note(r === "ok" ? T(`Messaggio inviato di nuovo come ${c.name} sul CH ${chName(+c.ch)}`, `Clip sent again as ${c.name} on CH ${chName(+c.ch)}`) : "NOT SENT: " + r));
+  logE({ type: "SCEN VOICE", ch: c.ch, from: c.name, txt: `${c.dur} s · ${T("dal registratore", "from the clip cart")}`, msg: c, tx: true });
+  st.act[c.ch] = Date.now(); up("radio");
+}
+function drawScen() {
+  const el = $("#p-scen"); if (!el) return;
+  const fakes = Object.values(st.boats).filter(b => b.fake);
+  const nx = NAVTEX();
+  el.innerHTML = `<div class="cgc-scen">
+    <div class="cgc-box"><h4>${T("1 · Navi di scenario", "1 · Scenario vessels")}</h4>
+      <p class="small mute">${T("Navi inventate che gli allievi sentono dalla loro posizione (25 W). Da qui mandi il DSC; per parlare come loro scegli la nave in alto e usa il PTT.", "Invented vessels the students hear from their position (25 W). Send their DSC from here; to talk as them, pick the vessel at the top and use the PTT.")}</p>
+      <div class="cgc-row"><label>NAME <input id="fname" value="${esc(FAKE_NAMES.find(n => !fakes.some(f => f.name === n)) || "SEA WITCH")}" maxlength="14"></label>
+        <label>MMSI <input id="fmmsi" class="mono" value="232${String(rnd(1e6)).padStart(6, "0")}" maxlength="9" inputmode="numeric"></label>
+        <label>POS <input id="fpos" class="mono" value="${rndPos()}" size="20"></label><button class="cgc-chip" id="frnd" title="random">🎲</button><button class="cgc-btn" id="fadd">+ ${T("Aggiungi", "Add")}</button></div>
+      ${fakes.map(f => `<div class="cgc-fake"><b>${esc(f.name)}</b> <span class="mono small">${esc(f.mmsi)} · ${esc(f.pos)}</span>
+        <div class="cgc-row"><select data-fnat="${esc(f.mmsi)}">${NATURES.map(n => `<option>${n}</option>`).join("")}</select>
+        <button class="cgc-btn r" data-fd="${esc(f.mmsi)}">DSC DISTRESS</button><button class="cgc-btn o" data-fa="${esc(f.mmsi)}:URGENCY">DSC URGENCY</button><button class="cgc-btn y" data-fa="${esc(f.mmsi)}:SAFETY">DSC SAFETY</button>
+        <button class="cgc-btn" data-ftalk="${esc(f.mmsi)}">🎙 ${T("Parla come", "Talk as")} ${esc(f.name)}</button><button class="cgc-btn ghost" data-fdel="${esc(f.mmsi)}">✕</button></div></div>`).join("")}
+    </div>
+    <div class="cgc-box"><h4>${T("2 · Registratore di messaggi", "2 · Clip cart")}</h4>
+      <p class="small mute">${T("Registra una volta (per esempio il Mayday a voce di una nave di scenario), poi premi ⭐ tieni nel giornale: qui lo rimandi quando vuoi, a ogni lezione.", "Record once (for example a scenario vessel's spoken Mayday), then press ⭐ keep in the log: from here you send it again whenever you like, at every lesson.")}</p>
+      ${st.cart.length ? `<ol class="cgc-cart">${st.cart.map((c, i) => `<li><span><b>${esc(c.name)}</b> · CH ${chName(+c.ch)} · ${esc(c.dur)} s <span class="mute small">${esc(c.t)}</span></span>
+        <span><button class="cgc-chip" data-cprev="${i}">▶</button><button class="cgc-btn" data-csend="${i}">📡 ${T("Trasmetti", "Transmit")}</button><button class="cgc-chip" data-cdel="${i}">✕</button></span></li>`).join("")}</ol>` : `<p class="small mute">${T("Ancora nessun messaggio tenuto.", "No clips kept yet.")}</p>`}
+    </div>
+    <div class="cgc-box"><h4>3 · NAVTEX</h4>
+      <p class="small mute">${T("Compare come una stampa NAVTEX sullo schermo di tutti gli allievi con la nuova app.", "It appears as a NAVTEX printout on the screen of every student with the new app.")}</p>
+      <div class="cgc-row">${nx.map((x, i) => `<button class="cgc-chip" data-nx="${i}">${esc(x[0])}</button>`).join("")}</div>
+      <textarea id="nxt" class="mono" rows="5">${esc(nx[0][1])}</textarea>
+      <div class="cgc-row"><button class="cgc-btn" id="nxsend">📠 ${T("Invia NAVTEX", "Send NAVTEX")}</button></div>
+    </div></div>`;
+  $("#frnd").onclick = () => { $("#fpos").value = rndPos(); };
+  $("#fadd").onclick = addFake;
+  el.querySelectorAll("[data-fd]").forEach(b => b.onclick = () => fakeDsc(b.dataset.fd, { kind: "distress", nature: el.querySelector(`[data-fnat="${b.dataset.fd}"]`).value }));
+  el.querySelectorAll("[data-fa]").forEach(b => b.onclick = () => { const [m, cat] = b.dataset.fa.split(":"); fakeDsc(m, { kind: "all", cat }); });
+  el.querySelectorAll("[data-ftalk]").forEach(b => b.onclick = () => setRole("fake:" + b.dataset.ftalk));
+  el.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => { const m = b.dataset.fdel; if (st.as === "fake:" + m) setRole("cg"); delete st.boats[m]; if (st.sel === m) st.sel = null; ["top", "boats", "chart", "scen", "radio"].forEach(up); });
+  el.querySelectorAll("[data-cprev]").forEach(b => b.onclick = () => { const c = st.cart[+b.dataset.cprev]; if (c) { queue.unshift(c); next(); } });
+  el.querySelectorAll("[data-csend]").forEach(b => b.onclick = () => { const c = st.cart[+b.dataset.csend]; if (c) sendClip(c); });
+  el.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { st.cart.splice(+b.dataset.cdel, 1); saveJ("src-cg-cart", st.cart); up("scen"); });
+  el.querySelectorAll("[data-nx]").forEach(b => b.onclick = () => { $("#nxt").value = NAVTEX()[+b.dataset.nx][1]; });
+  $("#nxsend").onclick = () => { const t = $("#nxt").value.trim().toUpperCase(); if (!t) return; const id = (t.match(/ZCZC\s+(\w+)/) || [])[1] || "";
+    Online.api.ctl({ k: "navtex", id, text: t.slice(0, 900) }); logE({ type: "NAVTEX", ch: "", from: cfg.name, to: "ALL", txt: t.replace(/\n/g, " / "), tx: true }); note(T("NAVTEX inviato.", "NAVTEX sent.")); };
+}
+
+/* ---- VALUTAZIONE per allievo ---- */
+const evKey = () => `src-cg-eval-${cfg.room}-${new Date().toISOString().slice(0, 10)}`;
+const EVAL = () => [
+  ["listen", "LISTEN FIRST", T("Ascolta prima di trasmettere", "Listens before transmitting")],
+  ["chpw", "CHANNEL & POWER", T("Canale e potenza giusti (1 W quando basta)", "Right channel and power (1 W when enough)")],
+  ["call", "CALLING", T("Chiamata: nome ×3, THIS IS ×3, OVER", "Call: name ×3, THIS IS ×3, OVER")],
+  ["prio", "PRIORITY", T("MAYDAY, PAN PAN o SÉCURITÉ giusto", "Right MAYDAY, PAN PAN or SÉCURITÉ")],
+  ["dsc", "DSC FIRST", T("Allerta DSC prima della voce, categoria giusta", "DSC alert before voice, right category")],
+  ["mirp", "MIRPDANIO", T("Messaggio di soccorso completo e nell'ordine", "Distress message complete and in order")],
+  ["phon", "PHONETICS", T("Alfabeto fonetico e numeri", "Phonetic alphabet and numbers")],
+  ["pro", "PROWORDS", T("OVER / OUT, ROGER, SAY AGAIN, CORRECTION…", "OVER / OUT, ROGER, SAY AGAIN, CORRECTION…")],
+  ["disc", "DISCIPLINE", T("Messaggi brevi, rispetta il silenzio", "Short messages, keeps silence")]
+];
+const MARK = { 1: "✓", 2: "✗", 0: "–" };
+function evalText(mmsi) { const e = st.ev && st.ev[mmsi]; if (!e) return ""; const parts = EVAL().filter(([k]) => e.c && e.c[k]).map(([k, l]) => `${l} ${MARK[e.c[k]]}`); if (e.note) parts.push(e.note); return parts.join(" · "); }
+function drawEval() {
+  const el = $("#p-eval"); if (!el) return;
+  const boats = Object.values(st.boats).filter(b => !b.fake);
+  if (!boats.length) { el.innerHTML = `<p class="small mute">${T("Nessuna barca da valutare.", "No boats to evaluate.")}</p>`; return; }
+  const cur = boats.find(b => b.mmsi === st.evSel) || boats.find(b => b.mmsi === st.sel) || boats[0]; st.evSel = cur.mmsi;
+  const e = st.ev[cur.mmsi] || (st.ev[cur.mmsi] = { c: {}, note: "" });
+  el.innerHTML = `<div class="cgc-row">${boats.map(b => `<button class="cgc-chip ${b === cur ? "on" : ""}" data-evs="${esc(b.mmsi)}">${esc(b.name)}</button>`).join("")}</div>
+    <table class="cgc-tb cgc-ev"><tbody>${EVAL().map(([k, l, d]) => `<tr><td><b>${l}</b><br><span class="small mute">${esc(d)}</span></td>
+      <td class="nw">${[1, 2, 0].map(v => `<button class="cgc-mark m${v} ${(e.c[k] || 0) === v ? "on" : ""}" data-ev="${k}:${v}">${MARK[v]}</button>`).join("")}</td></tr>`).join("")}</tbody></table>
+    <p class="small"><b>${T("Segnalazioni automatiche", "Automatic flags")}:</b> ${cur.flags.length ? esc(cur.flags.join(" · ")) : T("nessuna", "none")}</p>
+    <label class="small mute">${T("Note per il debriefing", "Debrief notes")}<textarea id="evnote" rows="3">${esc(e.note)}</textarea></label>
+    <p class="small mute">${T("La valutazione entra nel giornale salvato e nella stampa.", "The evaluation goes into the saved log and the printout.")}</p>`;
+  el.querySelectorAll("[data-evs]").forEach(b => b.onclick = () => { st.evSel = b.dataset.evs; up("eval"); });
+  el.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => { const [k, v] = b.dataset.ev.split(":"); e.c[k] = +v; saveJ(evKey(), st.ev); up("eval"); });
+  $("#evnote").oninput = ev => { e.note = ev.target.value; clearTimeout(st.evT); st.evT = setTimeout(() => saveJ(evKey(), st.ev), 500); };
 }
 
 function render(main) {

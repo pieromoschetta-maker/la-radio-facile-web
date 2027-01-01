@@ -211,6 +211,7 @@ const api = {
   me: () => me, peers: () => peers, startRec, stopRec, play, stopPlay, isPlaying: () => !!playing,
   dsc: obj => send(Object.assign({ type: "dsc" }, obj)),
   ctl: obj => send(Object.assign({ type: "ctl" }, obj)),
+  voice: obj => send(Object.assign({ type: "voice" }, obj)),
   /* i comandi di classe (silenzio, muto, reset…) valgono solo se arrivano dalla console della stazione costiera */
   isCoast: mmsi => /^00/.test(String(mmsi || "")) && allMetas().some(p => p.role === "cg" && (p.mmsi === mmsi || (Array.isArray(p.stations) && p.stations.some(x => x && x[1] === mmsi))))
 };
