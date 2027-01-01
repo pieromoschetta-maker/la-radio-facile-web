@@ -657,5 +657,5 @@ const pttHeld = () => held;
 
 const audioCtx = () => { audio(); return ctx; };
 function lcdMsg(t) { if (!s || !s.on) return; s.msg = t; addLog(t); draw(); }
-return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, pttHeld, toast, audioCtx, lcdMsg, myPos, power, setPosMode, posMode: () => posMode };
+return { mount, start, MISSIONS, stopAudio, netIn, setNet, pttRelease, pttHeld, toast, audioCtx, lcdMsg, myPos, fakePos, power, setPosMode, posMode: () => posMode };
 })();

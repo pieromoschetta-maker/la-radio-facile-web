@@ -119,10 +119,10 @@ const mime = () => ["audio/mp4;codecs=mp4a.40.2", "audio/mp4;codecs=aac", "audio
    su Android un microfono lasciato aperto mette il telefono in «modalità chiamata» (audio basso, registrazioni vuote) */
 let want = false, pendingStop = null;
 const closeMic = st => { try { st && st.getTracks().forEach(t => t.stop()); } catch (e) {} };
-async function startRec() {
-  stopPlay(); want = true; pendingStop = null;
+async function startRec(opt) {
+  opt = opt || {}; if (!opt.keepPlaying) stopPlay(); want = true; pendingStop = null;
   let st;
-  try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: !!opt.echo, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
   catch (e) { want = false; H.toast("Microphone not available: allow access to the microphone (" + e.name + ")."); return false; }
   /* il PTT è stato rilasciato mentre il microfono si apriva (o il rilascio si è perso): non si registra */
   if (!want || (H.held && !H.held())) { want = false; closeMic(st); H.toast(TT("Messaggio troppo breve: tieni premuto il PTT mentre parli", "Message too short: hold the PTT while you talk")); if (H.held && !H.held()) H.release(); return false; }
@@ -136,7 +136,7 @@ async function startRec() {
   rec._cut = setTimeout(() => H.release(), MAX_SEC * 1000);
   return true;
 }
-function stopRec(discard, channel) {
+function stopRec(discard, channel, extra) {
   want = false;
   if (!rec) { pendingStop = channel; return; }
   const r = rec; rec = null; stream = null; clearTimeout(r._cut);
@@ -149,7 +149,8 @@ function stopRec(discard, channel) {
     if (!blob.size) { H.toast("No audio recorded: check the microphone permission"); return; }
     if (blob.size > MAX_BYTES) { H.toast("Message too long: talk for less than " + MAX_SEC + " seconds."); return; }
     const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
-    const res = await send({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 });
+    const res = await send(Object.assign({ type: "voice", ch: channel, mime: blob.type, audio: b64, dur: Math.round(dur * 10) / 10 }, extra || {}));
+    if (H.sent) H.sent(Object.assign({ ch: channel, dur: Math.round(dur * 10) / 10, ok: res === "ok", mime: blob.type, audio: b64 }, extra || {}));
     H.toast(res === "ok" ? `Voice sent · ${dur.toFixed(1)} s · CH ${String(channel).padStart(2, "0")}` : "Voice NOT sent (" + res + "): try again");
   };
   try { r.requestData && r.requestData(); } catch (e) {}

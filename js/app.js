@@ -36,7 +36,7 @@ const DOCS = () => sbox({ tag: T("Attenzione","Careful"), t: T("Due documenti, d
 
 /* ---------- testata ---------- */
 const APP = "Marine Radio Made Easy";
-const TITLES = { radio:"RADIO · VHF-DSC simulator", istruttore:"COASTGUARD console", home:APP, studio:T("Studio","Study"), schede:T("Schede rapide","Quick cards"), quiz:"Quiz", esame:T("Simulazione d'esame","Mock exam"), pratica:T("Pratica","Practice"), quale:T("Quale procedura?","Which procedure?"), scenari:T("Scenari d'esame","Exam scenarios"), fonetico:T("Alfabeto fonetico","Phonetic alphabet"), ripasso:T("Ripasso errori","Review mistakes"), paesi:T("Licenze Paese per Paese","Licences by country") };
+const TITLES = { radio:"RADIO · VHF-DSC simulator", istruttore:"COAST STATION console", home:APP, studio:T("Studio","Study"), schede:T("Schede rapide","Quick cards"), quiz:"Quiz", esame:T("Simulazione d'esame","Mock exam"), pratica:T("Pratica","Practice"), quale:T("Quale procedura?","Which procedure?"), scenari:T("Scenari d'esame","Exam scenarios"), fonetico:T("Alfabeto fonetico","Phonetic alphabet"), ripasso:T("Ripasso errori","Review mistakes"), paesi:T("Licenze Paese per Paese","Licences by country") };
 function head(r) {
   const cty = r.startsWith("paese-") && CTY.find(c => c.code === r.slice(6));
   const t = r.startsWith("cap-") ? T("Capitolo ","Chapter ") + r.slice(4) : r.startsWith("proc-") ? T("Procedura","Procedure") : cty ? cty.name : TITLES[r] || APP;
@@ -644,6 +644,7 @@ function route() {
   if (r.startsWith("cap-")) return chapter(+r.slice(4));
   if (r.startsWith("proc-")) return proc(r.slice(5));
   if (r.startsWith("paese-")) return paese(r.slice(6));
+  if (r !== "istruttore") document.body.classList.remove("cgc-on");
   if (r === "istruttore") return CG.render(main);
   ({ home, studio, schede, quiz: quizHome, esame, ripasso, pratica, quale, scenari, fonetico, radio, paesi }[r] || home)();
 }
