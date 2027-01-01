@@ -128,6 +128,16 @@ const MISSIONS = [
 const BI = (it, en) => window.T2 ? window.T2(it, en) : en;
 
 let net = null; /* radio online (js/online.js) */
+const NET_VER = 2;   // versione del protocollo della radio: la console la mostra
+/* ITU Appendice 18: canali duplex nave ↔ costa. Tra due navi non si sentono. */
+const DUPLEX = new Set([1,2,3,4,5,7,18,19,20,21,22,23,24,25,26,27,28,60,61,62,63,64,65,66,78,79,80,81,82,83,84,85,86,87,88]);
+let cls = { sil:null, muted:false }, beatK = "", beatT = null, beatI = null;   // comandi della stazione costiera
+function beat(force) {
+  if (!net || !s) return;
+  const k = [s.on, s.ch, power(), s.dw, s.sql].join("|");
+  if (!force && k === beatK) return; beatK = k;
+  clearTimeout(beatT); beatT = setTimeout(() => net && net.ctl && net.ctl({ k:"st", ch:s.ch, pw:power(), dw:s.dw, on:s.on, sql:s.sql, ver:NET_VER }), force ? 0 : 900);
+}
 let held = false, pttGlobal = false; /* il dito è sul PTT */
 let s, flags, mission, timers = [], hold = null, ctx = null, noise = null, el, mel, sayOpen = false, onDone = () => {};
 
@@ -425,6 +435,9 @@ function ptt(down) {
   if (s.menu || s.edit) return;
   if (down && !s.tx) SND.pttDown(); else if (!down && s.tx) SND.pttUp();
   if (net) {
+    if (down && cls.muted) { s.msg = "TX INHIBITED BY COAST STATION"; draw(); toast("The instructor has muted your transmitter"); return; }
+    if (down && !s.tx && DUPLEX.has(s.ch)) s.msg = `CH ${pad(s.ch)} DUPLEX · ONLY THE COAST STATION HEARS YOU`;
+    if (down && !s.tx && s.ch === 16 && cls.sil && cls.sil.about !== net.me().mmsi) { s.msg = "SEELONCE MAYDAY · CH 16 ONLY FOR DISTRESS TRAFFIC"; addLog("TX DURING SEELONCE MAYDAY"); }
     if (down) { if (s.tx) return; s.tx = true; draw(); net.startRec().then(ok => { if (!ok) { s.tx = false; draw(); } }); }
     else if (s.tx) { s.tx = false; net.stopRec(false, s.ch); addLog("TX VOICE CH " + pad(s.ch)); draw(); }
     return;
@@ -447,7 +460,7 @@ function lcd() {
     const TT = { main:"MENU", dsc:"DSC CALL", ind:"INDIVIDUAL", grp:"GROUP", posreq:"POSITION REQUEST", cat:"CATEGORY", chan:"WORK CHANNEL", all:"ALL SHIPS", nat:"DISTRESS NATURE", send:"CONFIRM", setup:"DSC SETUP", test:"TEST CALL", log:"CALL LOG", idir:"INDIVIDUAL DIR", gdir:"GROUP DIR", entry:"ENTRY" };
     return r1 + `<div class="mt"><span>${m.back ? "◀" : "·"}</span>${TT[m.kind] || ""}<span>▶</span></div>` + '<div class="menu">' + m.items.slice(st, st + 4).map((t, j) => `<div class="${st + j === m.i ? "sel" : ""}">${st + j === m.i ? "▶ " : ""}${t}</div>`).join("") + "</div>";
   }
-  return r1 + `<div class="mid"><div class="ch">${pad(s.ch)}</div><div class="pos">LAT ${myPos()[0]}<br>LON ${myPos()[1]}<br>UT ${s.utc} · <span class="psrc">${posSrc()}</span></div></div><div class="msg">${s.msg}</div>`;
+  return r1 + `<div class="mid"><div class="ch">${pad(s.ch)}</div><div class="pos">LAT ${myPos()[0]}<br>LON ${myPos()[1]}<br>UT ${s.utc} · <span class="psrc">${posSrc()}</span></div></div>${net && (cls.sil || cls.muted) ? `<div class="sil">${cls.sil ? "SEELONCE MAYDAY · " + cls.sil.name : ""}${cls.sil && cls.muted ? " · " : ""}${cls.muted ? "TX INHIBITED" : ""}</div>` : ""}<div class="msg">${s.msg}</div>`;
 }
 function draw() {
   if (!el) return;
@@ -461,7 +474,7 @@ function draw() {
   el.querySelector(".dz").classList.toggle("open", s.cover);
   el.querySelector(".ptt").classList.toggle("tx", s.tx);
   el.querySelector("#r-vol").value = s.vol; el.querySelector("#r-sql").value = s.sql;
-  sound(); goals();
+  sound(); goals(); beat();
 }
 
 function goals() {
@@ -609,6 +622,7 @@ function netIn(m) {
   if (m.type === "voice") {
     const hear = m.ch === s.ch || (s.dw && m.ch === 16);
     if (!hear) return;
+    if (DUPLEX.has(+m.ch) && !/^00/.test(String(m.from))) { addLog(`CH ${pad(m.ch)} DUPLEX · ${nm} NOT HEARD (SHIP TO SHIP)`); return; }
     const L = link(m.pos, m.pw), sig = L.voice;
     if (!sig) { addLog("NO SIGNAL " + nm + " · OUT OF RANGE"); return; }                       // troppo lontano per questa potenza
     if (s.sql > sig) { addLog("SQL " + s.sql + " · WEAK SIGNAL " + nm + " (" + sig + ")"); return; }   // squelch chiuso: non si sente niente
@@ -619,6 +633,7 @@ function netIn(m) {
     setTimeout(() => net && net.play(m, s.vol / 10 * (sig <= 3 ? .45 + sig * .15 : 1), () => { s.rx = false; s.noisy = 0; burst(150); if (s.msg.startsWith("RX " + nm)) s.msg = ""; draw(); }, false, { weak: sig <= 3 ? sig : 0 }), 160);
     return;
   }
+  if (m.type === "ctl") { classCtl(m, meM, nm); return; }
   if (m.type !== "dsc") return;
   if (m.to && m.to !== meM) return;
   if (!link(m.pos, m.pw).dsc) { addLog("DSC NOT RECEIVED " + nm + " · OUT OF RANGE"); return; }   // troppo lontano anche per il DSC
@@ -628,7 +643,14 @@ function netIn(m) {
     case "ack": SND.ack(); s.prev = s.ch; s.ch = m.wch; s.msg = "ACK " + nm + " · ABLE · CH " + pad(m.wch); addLog("RX ACK " + nm); break;
     case "posreq": { const [la, lo] = myPos(); net.dsc({ kind:"pos", to:m.from, pos:la + " " + lo }); s.msg = "POS SENT → " + nm; addLog("RX POS REQ " + nm); break; }
     case "pos": SND.ack(); s.msg = `POS ${nm}: ${m.pos} · UT ${s.utc}`; addLog("RX POS " + nm); break;
-    case "all": (m.cat === "URGENCY" ? SND.urgency : SND.safety)(); s.prev = s.ch; s.ch = 16; s.menu = null; s.msg = `DSC ${m.cat} ALL SHIPS FROM ${nm} · CH 16`; addLog("RX " + m.cat + " " + nm); break;
+    case "all":
+      if (m.cat === "DISTRESS RELAY") {
+        const who = m.aboutName || m.about || "?";
+        s.rxDistress = { from:m.about || m.from, name:who, nature:m.nature, pos:m.pos, relay:true }; startRxAlarm();
+        s.prev = s.ch; s.ch = 16; s.menu = null; s.edit = null;
+        s.msg = `DISTRESS RELAY FROM ${nm} · ${who} · ${m.nature || ""} · ${m.pos || ""} · ENTER = ACCEPT`; addLog("RX DISTRESS RELAY " + nm + " → " + who); break;
+      }
+      (m.cat === "URGENCY" ? SND.urgency : SND.safety)(); s.prev = s.ch; s.ch = 16; s.menu = null; s.msg = `DSC ${m.cat} ALL SHIPS FROM ${nm} · CH 16`; addLog("RX " + m.cat + " " + nm); break;
     case "dack":
       if (m.about === meM && s.alert) { s.alert.acked = true; clearTimeout(s.alert.t); ev("ack-distress"); SND.dack(); s.msg = "DISTRESS ACK · " + m.from + " " + nm + " · CH 16"; addLog("RX DISTRESS ACK " + nm); }
       else {
@@ -643,6 +665,8 @@ function netIn(m) {
       s.rxDistress = { from:m.from, name:nm, nature:m.nature, pos:m.pos }; startRxAlarm();
       s.prev = s.ch; s.ch = 16; s.menu = null; s.edit = null;
       s.msg = `DISTRESS FROM ${nm} ${m.from} · ${m.nature} · ${m.pos} · ENTER = ACCEPT`; addLog("RX DISTRESS " + nm + (m.repeat ? " (REPEAT)" : "")); break;
+    case "test": SND.ack(); net.dsc({ kind:"testack", to:m.from }); s.msg = `TEST CALL FROM ${nm} · ACK SENT AUTOMATICALLY`; addLog("RX TEST " + nm); break;
+    case "testack": SND.ack(); s.msg = `TEST ACK FROM ${nm} · DSC OK`; addLog("RX TEST ACK " + nm); break;
     case "grp": {
       const g = GRP().find(c => c[1] === m.group); if (!g) return;   // non sono in quel gruppo
       s.pendingGrp = { from:m.from, name:nm, group:g[0], wch:m.wch }; SND.grp(); setTimeout(SND.grp, 900); s.menu = null;
@@ -651,7 +675,26 @@ function netIn(m) {
   }
   draw();
 }
-function setNet(n) { net = n; if (n) stopGps(); else startGps(); if (n) { const wasOn = s && s.on; mission = null; fresh(); if (wasOn) { s.on = true; s.msg = "MMSI " + n.me().mmsi + " · " + n.me().name; } if (mel) mel.innerHTML = ""; s.myName = n.me().name; s.myMmsi = n.me().mmsi; } draw(); }
+/* comandi di classe dalla console: valgono solo se arrivano dalla stazione costiera della stanza */
+function classCtl(m, meM, nm) {
+  if (!net || !net.isCoast || !net.isCoast(m.from)) return;
+  if (m.k === "seelonce") {
+    if (m.on) { cls.sil = { about:m.about, name:m.aboutName || m.about }; if (s.on) { s.msg = `SEELONCE MAYDAY · ${nm}`; addLog("RX SEELONCE MAYDAY " + nm); } }
+    else { cls.sil = null; if (s.on) { s.msg = `SEELONCE FEENEE · ${nm} · NORMAL TRAFFIC`; addLog("RX SEELONCE FEENEE " + nm); } }
+  } else if (m.k === "mute" && m.to === meM) {
+    cls.muted = !!m.on; if (m.on && s.tx) { s.tx = false; net.stopRec(true); }
+    s.msg = m.on ? "TX INHIBITED BY COAST STATION" : "TX ENABLED"; addLog(s.msg);
+  } else if (m.k === "kick" && m.to === meM) {
+    toast("The instructor removed you from the room"); if (window.Online) Online.leave(); return;
+  } else if (m.k === "reset") {
+    cls = { sil:null, muted:false }; if (s.alert) clearTimeout(s.alert.t); s.alert = null; stopRxAlarm(); s.rxDistress = null; s.pending = null; s.pendingGrp = null; s.menu = null; s.edit = null;
+    if (s.tx) { s.tx = false; net.stopRec(true); }
+    s.prev = s.ch; s.ch = 16; s.msg = "ROOM RESET BY " + nm + " · CH 16"; addLog("RX RESET " + nm);
+  } else if (m.k === "ping") { beat(true); return; }
+  else return;
+  draw();
+}
+function setNet(n) { net = n; cls = { sil:null, muted:false }; beatK = ""; clearInterval(beatI); beatI = n ? setInterval(() => beat(true), 30000) : null; if (n) stopGps(); else startGps(); if (n) { const wasOn = s && s.on; mission = null; fresh(); if (wasOn) { s.on = true; s.msg = "MMSI " + n.me().mmsi + " · " + n.me().name; } if (mel) mel.innerHTML = ""; s.myName = n.me().name; s.myMmsi = n.me().mmsi; } draw(); }
 function pttRelease() { held = false; if (s && s.tx) ptt(false); }
 const pttHeld = () => held;
 

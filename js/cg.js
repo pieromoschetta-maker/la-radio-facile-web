@@ -86,11 +86,17 @@ function netIn(m) {
   const b = isCoast(m.from) ? null : boat(m.from, m.name);
   if (b) { b.heard = utc().slice(0, 5); if (m.ch) b.ch = m.ch; if (m.pw) b.pw = m.pw; if (m.pos) b.pos = m.pos; }
   const from = m.name || m.from;
+  if (m.type === "ctl") {
+    if (m.k === "st" && b) { Object.assign(b, { ch: m.ch, pw: m.pw, dw: !!m.dw, on: m.on !== false, ver: m.ver || 1, heard: utc().slice(0, 5) }); up("boats"); up("chart"); }
+    return;
+  }
   if (m.type === "voice") {
     st.act[m.ch] = Date.now(); up("radio");
     const e = logE({ type: "VOICE", ch: m.ch, from, txt: `${m.dur || "?"} s${m.pw ? " · " + m.pw + " W" : ""}`, msg: m });
     if (b && m.pw === 25 && LOWCH.includes(+m.ch)) { e.warn = T("25 W su un canale dove basta 1 W", "25 W on a channel where 1 W is enough"); flag(b, "25 W CH " + chName(+m.ch)); }
     if (b && DUPLEX.has(+m.ch)) { e.warn = T(`CH ${chName(+m.ch)} è duplex: tra navi non funziona (solo nave ↔ costa)`, `CH ${chName(+m.ch)} is duplex: ship to ship does not work (ship ↔ shore only)`); flag(b, "SHIP-SHIP DUPLEX CH " + chName(+m.ch)); }
+    if (b && +m.ch === 16 && st.sil && st.sil.about !== m.from) { e.warn = T("traffico durante SEELONCE MAYDAY", "traffic during SEELONCE MAYDAY"); flag(b, "TX DURING SEELONCE"); }
+    if (b && b.muted) { e.txt += " · MUTED"; up("boats"); return; }
     if (st.tx && !DUPLEX.has(st.txch) && +m.ch === st.txch) { e.txt += " · MISSED (TX)"; up("boats"); return; }   // simplex: chi trasmette non riceve
     if (st.mon.has(+m.ch)) enqueue(m);
     up("boats"); up("chart"); return;
@@ -116,6 +122,8 @@ function netIn(m) {
       logE({ type: "DSC ALL", ch: 70, from, to: "ALL SHIPS", txt: `${m.cat} · CH 16` }); break;
     case "posreq": logE({ type: "DSC POSREQ", ch: 70, from, to, txt: T("richiesta posizione", "position request") }); break;
     case "pos": if (toMe) SND.ack(); logE({ type: "DSC POS", ch: 70, from, to, txt: m.pos }); break;
+    case "test": if (toMe) { Online.api.dsc(Object.assign(m.to === cfg.mmmsi ? { from: cfg.mmmsi, name: cfg.mname } : {}, { kind: "testack", to: m.from })); } logE({ type: "DSC TEST", ch: 70, from, to, txt: toMe ? T("risposta automatica inviata", "automatic reply sent") : "" }); break;
+    case "testack": if (toMe) { SND.ack(); const w = st.tests && st.tests[m.from]; if (w) { clearTimeout(w); delete st.tests[m.from]; } } logE({ type: "DSC TEST ACK", ch: 70, from, to, txt: "DSC OK" }); break;
     case "grp": logE({ type: "DSC GROUP", ch: 70, from, to: m.groupName || m.group, txt: `${m.cat} · CH ${chName(+m.wch)}` }); break;
     case "dack": logE({ type: "DSC DACK", ch: 70, from, to: "ALL", txt: "DISTRESS ACK → " + (m.aboutName || m.about), hot: true }); break;
     default: return;
@@ -138,6 +146,12 @@ const selBoat = () => st.sel && st.boats[st.sel];
 const needBoat = () => { note(T("Scegli prima una barca dall'elenco o sulla carta.", "Choose a boat in the list or on the chart first.")); };
 function cmdCall() { const b = selBoat(); if (!b) return needBoat(); dsc({ kind: "ind", to: b.mmsi, cat: st.cat, wch: st.wch }); SND.call(); logE({ type: "TX DSC IND", ch: 70, from: ID().name, to: b.name, txt: `${st.cat} · WORK CH ${chName(st.wch)}`, tx: true }); }
 function cmdPos() { const b = selBoat(); if (!b) return needBoat(); dsc({ kind: "posreq", to: b.mmsi }); logE({ type: "TX DSC POSREQ", ch: 70, from: ID().name, to: b.name, txt: T("richiesta posizione", "position request"), tx: true }); }
+function cmdTest() { const b = selBoat(); if (!b) return needBoat(); dsc({ kind: "test", to: b.mmsi }); logE({ type: "TX DSC TEST", ch: 70, from: ID().name, to: b.name, txt: "TEST CALL", tx: true });
+  st.tests = st.tests || {}; clearTimeout(st.tests[b.mmsi]); st.tests[b.mmsi] = setTimeout(() => { if (!st) return; delete st.tests[b.mmsi]; logE({ type: "DSC TEST", ch: 70, from: b.name, txt: T("nessuna risposta al test: radio spenta, fuori portata o app vecchia", "no reply to the test: radio off, out of range or old app") }); }, 8000); }
+function cmdMute() { const b = selBoat(); if (!b) return needBoat(); b.muted = !b.muted; Online.api.ctl({ k: "mute", to: b.mmsi, on: b.muted });
+  logE({ type: "CTL", from: cfg.name, to: b.name, txt: b.muted ? T("trasmettitore bloccato", "transmitter muted") : T("trasmettitore sbloccato", "transmitter unmuted") }); up("boats"); }
+function cmdKick() { const b = selBoat(); if (!b) return needBoat(); if (!confirm(T(`Togliere ${b.name} dalla stanza?`, `Remove ${b.name} from the room?`))) return; Online.api.ctl({ k: "kick", to: b.mmsi });
+  logE({ type: "CTL", from: cfg.name, to: b.name, txt: T("tolta dalla stanza", "removed from the room") }); st.sel = null; up("radio"); }
 function cmdGroup() { dsc({ kind: "grp", group: "024712345", groupName: "FLOTILLA", cat: st.cat, wch: st.wch }); SND.call(); logE({ type: "TX DSC GROUP", ch: 70, from: ID().name, to: "FLOTILLA 024712345", txt: `${st.cat} · CH ${chName(st.wch)}`, tx: true }); }
 function cmdAll(cat) { dsc({ kind: "all", cat }); SND.all(); setTx(16); logE({ type: "TX DSC ALL", ch: 70, from: ID().name, to: "ALL SHIPS", txt: `${cat} · ${T("ora il messaggio a voce sul 16", "now the voice message on 16")}`, tx: true }); }
 function cmdAck(e) {
@@ -164,6 +178,8 @@ function step(i, k) {
     logE({ type: "TX DSC DACK", ch: 70, from: cfg.name, to: a.name, txt: T("Distress acknowledgement via DSC. Ora a voce sul 16: «RECEIVED MAYDAY»", "Distress acknowledgement by DSC. Now by voice on 16: «RECEIVED MAYDAY»"), tx: true, hot: true }); }
   if (k === "relay") { dsc({ kind: "all", cat: "DISTRESS RELAY", about: a.from, aboutName: a.name, nature: a.nature, pos: a.pos }); SND.all(); setTx(16);
     logE({ type: "TX DSC RELAY", ch: 70, from: cfg.name, to: "ALL SHIPS", txt: `DISTRESS RELAY · ${a.name} · ${a.nature} · ${a.pos}`, tx: true, hot: true }); }
+  if (k === "silence") { st.sil = { about: a.from }; Online.api.ctl({ k: "seelonce", on: true, word: "MAYDAY", about: a.from, aboutName: a.name }); }
+  if (k === "feenee") { st.sil = null; Online.api.ctl({ k: "seelonce", on: false, word: "FEENEE", about: a.from, aboutName: a.name }); }
   if (SCRIPT[k]) { setTx(16); logE({ type: "VOICE SCRIPT", ch: 16, from: cfg.name, to: k === "voice" ? a.name : "ALL STATIONS", txt: SCRIPT[k](a), tx: true, hot: true }); }
   a.steps[k] = utc();
   if (k === "feenee") { a.closed = true; a.closedAt = Date.now(); const b = st.boats[a.from]; if (b) { b.status = "OK"; b.dpos = ""; } }
@@ -252,8 +268,9 @@ async function join() {
       if (s.status === "on" || s.status === "reconnecting") { st.link = s.status; syncPeers(s.peers); up("top"); up("boats"); up("chart"); }
       else if (s.status === "off") stop();
       else if (s.status === "err") { stop(); if (root.isConnected) form(s.msg || T("Connessione persa. Riprova.", "Connection lost. Try again.")); }
-    }, { netIn, setNet: () => {}, toast: t => note(t), lcd: t => logE({ type: "ERR", from: "RX", txt: t }), release: pttUp, held: () => cgHeld, pos: () => "", pw: () => 25, audioCtx: ctx, sent }, "cg");
+    }, { netIn, setNet: () => {}, toast: t => note(t), lcd: t => logE({ type: "ERR", from: "RX", txt: t }), release: pttUp, held: () => cgHeld, pos: () => "", pw: () => 25, audioCtx: ctx, sent }, "cg", { stations: [[mname, mmmsi, "marina"]], ver: 2 });
     st.on = true; mount();
+    setTimeout(() => st && Online.api.ctl({ k: "ping" }), 1500);
     logE({ type: "NET", from: cfg.name, txt: T(`console aperta nella stanza ${room}`, `console opened in room ${room}`) });
   } catch (e) { st = null; form(e.message); }
 }
@@ -325,7 +342,8 @@ function drawTop() {
   $("#tz").onclick = () => { st.timer = { run: false, t0: 0, acc: 0 }; up("top"); };
   $("#cexp").onclick = exportLog; $("#cprn").onclick = printLog;
   $("#cclr").onclick = () => {
-    if (!confirm(T("Cancellare giornale, allarmi e note delle barche per iniziare una nuova lezione? Se ti serve, salva prima il giornale.", "Clear the log, alerts and boat notes to start a new lesson? Save the log first if you need it."))) return;
+    if (!confirm(T("Cancellare giornale, allarmi e note delle barche e riportare tutte le radio degli allievi al canale 16 (allarmi spenti) per iniziare una nuova lezione? Se ti serve, salva prima il giornale.", "Clear the log, alerts and boat notes and reset every student radio (channel 16, alarms off) to start a new lesson? Save the log first if you need it."))) return;
+    Online.api.ctl({ k: "reset" }); st.sil = null;
     st.log = []; st.alerts = []; Object.keys(st.boats).forEach(k => { const b = st.boats[k]; if (!b.online) delete st.boats[k]; else { b.flags = []; b.status = "OK"; b.dpos = ""; } });
     saveLog(); ["alerts", "boats", "chart", "log"].forEach(up);
   };
@@ -352,12 +370,13 @@ const pwTag = (pw, ch) => !pw ? "" : pw === 25 && LOWCH.includes(+ch) ? `<b clas
 function drawBoats() {
   const list = Object.values(st.boats).sort((a, b) => (b.status === "DISTRESS") - (a.status === "DISTRESS") || (b.online - a.online) || a.name.localeCompare(b.name));
   const nb = $("#nboats"); if (nb) nb.textContent = `(${list.filter(b => b.online).length})`;
-  $("#p-boats").innerHTML = list.length ? `<div class="tscroll"><table class="cgc-tb"><thead><tr><th></th><th>VESSEL</th><th>MMSI</th><th>CH</th><th>PWR</th><th>POSITION</th><th>LAST</th></tr></thead><tbody>
+  $("#p-boats").innerHTML = list.length ? `<div class="tscroll"><table class="cgc-tb"><thead><tr><th></th><th>VESSEL</th><th>MMSI</th><th>CH</th><th>PWR</th><th>POSITION</th><th>LAST</th><th>APP</th></tr></thead><tbody>
     ${list.map(b => { const s = !b.online ? "LOST" : b.status; return `<tr class="${st.sel === b.mmsi ? "sel" : ""} ${s.toLowerCase()}" data-sel="${esc(b.mmsi)}" tabindex="0">
-      <td><span class="cgc-st ${s.toLowerCase()}">${s === "OK" ? "●" : s}</span></td><td><b>${esc(b.name)}</b>${b.flags.length ? ` <span class="bad" title="${esc(b.flags.join(" · "))}">⚑${b.flags.length}</span>` : ""}</td><td class="mono">${esc(b.mmsi)}</td>
-      <td class="mono">${b.ch ? chName(+b.ch) : "–"}</td><td>${pwTag(b.pw, b.ch) || "–"}</td><td class="mono small">${esc(b.dpos || b.pos)}</td><td class="mono">${esc(b.heard || "–")}</td></tr>`; }).join("")}
-    </tbody></table></div>${list.some(b => b.flags.length) ? `<p class="small mute">⚑ = ${T("segnalazioni per il debriefing (passa sopra per leggerle, sono anche nella stampa)", "debrief flags (hover to read them; they are also in the printout)")}</p>` : ""}`
+      <td><span class="cgc-st ${s.toLowerCase()}">${s === "OK" ? "●" : s}</span></td><td><b>${esc(b.name)}</b>${b.muted ? ` <span class="cgc-st urgency">MUTED</span>` : ""}${b.dw ? ` <span class="mute small">DW</span>` : ""}${b.flags.length ? ` <span class="bad" title="${esc(b.flags.join(" · "))}">⚑${b.flags.length}</span>` : ""}</td><td class="mono">${esc(b.mmsi)}</td>
+      <td class="mono">${b.ch ? chName(+b.ch) : "–"}</td><td>${pwTag(b.pw, b.ch) || "–"}</td><td class="mono small">${esc(b.dpos || b.pos)}</td><td class="mono">${esc(b.heard || "–")}</td><td class="small">${b.ver ? "v" + b.ver + (b.on === false ? " · OFF" : "") : `<span class="mute" title="${T("App vecchia: duplex, SEELONCE e blocchi non arrivano", "Old app: duplex, SEELONCE and mute do not reach it")}">${T("vecchia?", "old?")}</span>`}</td></tr>`; }).join("")}
+    </tbody></table></div>${selBoat() ? `<div class="cgc-row"><span class="small mute">${esc(selBoat().name)}:</span><button class="cgc-btn" id="btest">TEST CALL</button><button class="cgc-btn" id="bmute">${selBoat().muted ? "UNMUTE TX" : "MUTE TX"}</button><button class="cgc-btn ghost" id="bkick">${T("Togli dalla stanza", "Remove from room")}</button></div>` : ""}${list.some(b => b.flags.length) ? `<p class="small mute">⚑ = ${T("segnalazioni per il debriefing (passa sopra per leggerle, sono anche nella stampa)", "debrief flags (hover to read them; they are also in the printout)")}</p>` : ""}`
     : `<p class="mute small">${T("Nessuna barca ancora. Gli allievi entrano da Radio → 🌐 Online con il codice", "No boats yet. Students join from Radio → 🌐 Online with the code")} <b>${esc(cfg.room)}</b>.</p>`;
+  const bt = $("#btest"); if (bt) { bt.onclick = cmdTest; $("#bmute").onclick = cmdMute; $("#bkick").onclick = cmdKick; }
   root.querySelectorAll("[data-sel]").forEach(r => { r.onclick = () => { st.sel = st.sel === r.dataset.sel ? null : r.dataset.sel; up("boats"); up("chart"); up("radio"); }; r.onkeydown = e => { if (e.key === "Enter") r.onclick(); }; });
 }
 
@@ -400,7 +419,7 @@ function buildRadio() {
       <div class="cgc-target" id="ctarget"></div>
       <div class="cgc-row"><label>CAT <select id="ccat">${CATS.map(c => `<option ${c === st.cat ? "selected" : ""}>${c}</option>`).join("")}</select></label>
         <label>WORK CH <select id="cwch">${opts(st.wch, CHS.filter(c => c !== 16))}</select></label></div>
-      <div class="cgc-row"><button class="cgc-btn" id="dind">INDIVIDUAL</button><button class="cgc-btn" id="dpos">POS REQUEST</button><button class="cgc-btn" id="dgrp">GROUP · FLOTILLA</button></div>
+      <div class="cgc-row"><button class="cgc-btn" id="dind">INDIVIDUAL</button><button class="cgc-btn" id="dpos">POS REQUEST</button><button class="cgc-btn" id="dgrp">GROUP · FLOTILLA</button><button class="cgc-btn" id="dtest">TEST</button></div>
       <div class="cgc-row"><button class="cgc-btn y" data-all="SAFETY">ALL SHIPS · SAFETY</button><button class="cgc-btn o" data-all="URGENCY">ALL SHIPS · URGENCY</button></div>
     </div>`;
   root.querySelectorAll("[data-mon]").forEach(b => b.onclick = () => { const c = +b.dataset.mon; if (c === 16) return note(T("Il 16 resta sempre in ascolto.", "Channel 16 is always monitored.")); st.mon.has(c) ? st.mon.delete(c) : st.mon.add(c); up("radio"); });
@@ -411,7 +430,7 @@ function buildRadio() {
   root.querySelectorAll("[data-q]").forEach(b => b.onclick = () => setTx(+b.dataset.q));
   $("#ccat").onchange = e => { st.cat = e.target.value; };
   $("#cwch").onchange = e => { st.wch = +e.target.value; };
-  $("#dind").onclick = cmdCall; $("#dpos").onclick = cmdPos; $("#dgrp").onclick = cmdGroup;
+  $("#dind").onclick = cmdCall; $("#dpos").onclick = cmdPos; $("#dgrp").onclick = cmdGroup; $("#dtest").onclick = cmdTest;
   root.querySelectorAll("[data-all]").forEach(b => b.onclick = () => cmdAll(b.dataset.all));
   const p = $("#cptt");
   p.addEventListener("pointerdown", e => { e.preventDefault(); try { p.setPointerCapture(e.pointerId); } catch (x) {} pttDown(); });

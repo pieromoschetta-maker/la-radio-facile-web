@@ -736,7 +736,7 @@ body.cgc-on .wrap{max-width:1560px}
 .cgc-steps button{background:none;border:0;color:#fff;font:inherit;cursor:pointer;min-height:32px;text-decoration:underline dotted}
 .cgc-script{margin:6px 0 0;background:#0008;border-radius:8px;padding:8px 10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .cgc-script small{display:block;font-family:var(--fb,inherit);opacity:.75;margin-bottom:2px}
-.cgc-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr) minmax(300px,.95fr);grid-template-areas:"boats chart radio" "log log radio";gap:10px}
+.cgc-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(300px,.9fr);grid-template-areas:"boats chart radio" "log log radio";gap:10px}
 .cgc-pan{background:var(--c-pan);border:1px solid var(--c-line);border-radius:14px;padding:12px;min-width:0}
 .cgc-boats{grid-area:boats}.cgc-chart{grid-area:chart}.cgc-radio{grid-area:radio}.cgc-log{grid-area:log}
 @media (max-width:1180px){.cgc-grid{grid-template-columns:minmax(0,1fr) minmax(300px,.8fr);grid-template-areas:"boats radio" "chart radio" "log log"}}
@@ -781,3 +781,5 @@ body.cgc-on .wrap{max-width:1560px}
 #cgprint{display:none}
 @media print{body.cgprinting>*:not(#cgprint){display:none!important}body.cgprinting #cgprint{display:block;color:#000;font:11px/1.35 Arial,sans-serif}
   #cgprint h1{font-size:15px}#cgprint table{width:100%;border-collapse:collapse}#cgprint td,#cgprint th{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top}#cgprint tr.hot td{font-weight:700}}
+.lcd .sil{margin-top:4px;font-weight:800;font-size:14px;letter-spacing:.04em;background:#3a1d00;color:#ffcf7a;border-radius:4px;padding:2px 6px;display:inline-block}
+.lcd .sil{margin-top:4px;font-weight:800;font-size:14px;letter-spacing:.04em;background:#3a1d00;color:#ffcf7a;border-radius:4px;padding:2px 6px;display:inline-block}

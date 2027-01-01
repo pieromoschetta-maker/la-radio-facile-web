@@ -35,14 +35,17 @@ function makeChannel(onSub) {
     const bad = conflict();
     if (bad && joinedAt) { const cb = onState; leave().then(() => cb({ status: "err", msg: bad })); return; }
     const seen = new Set();
-    peers = allMetas().filter(p => p.id !== myId && !seen.has(p.mmsi) && seen.add(p.mmsi)).map(p => [p.name, p.mmsi, p.role || "boat"]);
+    const others = allMetas().filter(p => p.id !== myId);
+    peers = others.filter(p => !seen.has(p.mmsi) && seen.add(p.mmsi)).map(p => [p.name, p.mmsi, p.role || "boat"]);
+    /* una console può presentare più stazioni costiere (Guardia Costiera e Marina) */
+    others.forEach(p => (Array.isArray(p.stations) ? p.stations : []).forEach(x => { if (x && x[1] && !seen.has(x[1]) && seen.add(x[1])) peers.push([String(x[0]), String(x[1]), x[2] || "marina"]); }));
     onState({ status: rejoinT ? "reconnecting" : "on", peers });
     if (c._synced) c._synced();
   });
   c.subscribe(st => { if (c === ch) onSub(st); });
   return c;
 }
-async function join(room, name, mmsi, stateCb, hooks, role) {
+async function join(room, name, mmsi, stateCb, hooks, role, extra) {
   if (!ready()) throw new Error("The online radio is not set up yet.");
   if (!sb) sb = window.supabase.createClient(SUPA_URL, SUPA_KEY, { auth: { persistSession: false }, realtime: { params: { eventsPerSecond: 10 } } });
   await leave();
@@ -50,7 +53,7 @@ async function join(room, name, mmsi, stateCb, hooks, role) {
   leaving = false; tries = 0; joinedAt = 0;
   H = Object.assign({}, RADIO_HOOKS, hooks || {});
   myId = Math.random().toString(36).slice(2, 10);
-  me = { name, mmsi, room, role: role || "boat", at: Date.now() };
+  me = { name, mmsi, room, role: role || "boat", at: Date.now(), extra: extra || {} };
   return new Promise((ok, ko) => {
     let done = false;
     const fail = msg => { if (done) return; done = true; leave(); ko(new Error(msg)); };
@@ -61,7 +64,7 @@ async function join(room, name, mmsi, stateCb, hooks, role) {
       if (status === "SUBSCRIBED" && !done) {
         clearTimeout(tmo);
         /* entro nella presenza, aspetto di vedere chi c'è già, poi controllo nome e MMSI */
-        await new Promise(r => { ch._synced = r; ch.track({ name, mmsi, role: me.role, at: me.at, id: myId }); setTimeout(r, 2000); });
+        await new Promise(r => { ch._synced = r; ch.track(Object.assign({}, me.extra, { name, mmsi, role: me.role, at: me.at, id: myId })); setTimeout(r, 2000); });
         ch._synced = null;
         const bad = conflict(); if (bad) return fail(bad);
         done = true; joinedAt = Date.now();
@@ -89,7 +92,7 @@ function retry() {
     const old = ch; ch = null; try { old && sb.removeChannel(old); } catch (e) {}
     const c = makeChannel(async status => {
       if (status === "SUBSCRIBED") {
-        await c.track({ name: me.name, mmsi: me.mmsi, role: me.role, at: me.at, id: myId });
+        await c.track(Object.assign({}, me.extra, { name: me.name, mmsi: me.mmsi, role: me.role, at: me.at, id: myId }));
         rejoinT = null; tries = 0;
         H.toast(TT("Ricollegato alla stanza", "Reconnected to the room")); H.lcd && H.lcd("LINK OK · ROOM " + me.room);
         onState({ status: "on", peers });
@@ -206,7 +209,10 @@ function stopPlay() {
 
 const api = {
   me: () => me, peers: () => peers, startRec, stopRec, play, stopPlay, isPlaying: () => !!playing,
-  dsc: obj => send(Object.assign({ type: "dsc" }, obj))
+  dsc: obj => send(Object.assign({ type: "dsc" }, obj)),
+  ctl: obj => send(Object.assign({ type: "ctl" }, obj)),
+  /* i comandi di classe (silenzio, muto, reset…) valgono solo se arrivano dalla console della stazione costiera */
+  isCoast: mmsi => /^00/.test(String(mmsi || "")) && allMetas().some(p => p.role === "cg" && (p.mmsi === mmsi || (Array.isArray(p.stations) && p.stations.some(x => x && x[1] === mmsi))))
 };
 return { ready, join, leave, api };
 })();
