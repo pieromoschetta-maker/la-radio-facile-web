@@ -225,7 +225,7 @@ const study = {
       "Ogni chiamata si fa in due azioni: prima il segnale digitale (DSC, sul 70, non si parla), poi il messaggio a voce (sul 16 o sul canale di lavoro).",
       "Ogni chiamata DSC ha la sua parola a voce: guardala nella tabella qui sotto."
     ], box: [
-      { tag: "DSC → VOICE", t: "Che cosa invii, che cosa dici", col: "#0f2a44", rows: [["DISTRESS", "MAYDAY", "Pericolo grave e imminente", "#d7261e"], ["URGENCY · all ships", "PAN PAN", "Urgenza per una persona o la barca", "#e8590c"], ["SAFETY · all ships", "SÉCURITÉ", "Sicurezza della navigazione o meteo", "#c99700"], ["INDIVIDUAL · GROUP", "ROUTINE", "Tutte le altre chiamate", "#1d4e89"]] },
+      { tag: "DSC → VOICE", t: "Che cosa invii, che cosa dici", col: "#0f2a44", rows: [["DISTRESS", "MAYDAY", "Pericolo grave e imminente", "#d7261e"], ["URGENCY · all ships", "PAN PAN", "Urgenza per una persona o la barca", "#1c7ed6"], ["SAFETY · all ships", "SÉCURITÉ", "Sicurezza della navigazione o meteo", "#c99700"], ["INDIVIDUAL · GROUP", "ROUTINE", "Tutte le altre chiamate", "#2b8a3e"]] },
       { tag: "Priorità", t: "Distress > Urgency > Safety > Routine", col: "#d7261e", steps: ["Distress", "Urgency", "Safety", "Routine"],
         intro: "<b>Sbagli priorità, sbagli procedura.</b>" }
     ]},

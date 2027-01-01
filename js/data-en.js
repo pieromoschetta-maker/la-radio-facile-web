@@ -221,7 +221,7 @@ const study = {
       "Every call is made in two actions: first the digital signal (DSC, on 70, nobody speaks), then the voice message (on 16 or on the working channel).",
       "Each DSC call has its own voice word: see the table below."
     ], box: [
-      { tag: "DSC → VOICE", t: "What you send, what you say", col: "#0f2a44", rows: [["DISTRESS", "MAYDAY", "Grave and imminent danger", "#d7261e"], ["URGENCY · all ships", "PAN PAN", "Urgent message about a person or the boat", "#e8590c"], ["SAFETY · all ships", "SÉCURITÉ", "Navigation safety or weather", "#c99700"], ["INDIVIDUAL · GROUP", "ROUTINE", "All other calls", "#1d4e89"]] },
+      { tag: "DSC → VOICE", t: "What you send, what you say", col: "#0f2a44", rows: [["DISTRESS", "MAYDAY", "Grave and imminent danger", "#d7261e"], ["URGENCY · all ships", "PAN PAN", "Urgent message about a person or the boat", "#1c7ed6"], ["SAFETY · all ships", "SÉCURITÉ", "Navigation safety or weather", "#c99700"], ["INDIVIDUAL · GROUP", "ROUTINE", "All other calls", "#2b8a3e"]] },
       { tag: "Priority", t: "Distress > Urgency > Safety > Routine", col: "#d7261e", steps: ["Distress", "Urgency", "Safety", "Routine"],
         intro: "<b>Wrong priority, wrong procedure.</b>" }
     ]},
