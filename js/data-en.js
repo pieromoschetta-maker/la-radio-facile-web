@@ -303,17 +303,31 @@ const study = {
       "Radio on, high power → MENU → DSC CALL → ALL SHIPS → URGENCY or SAFETY → ENT.",
       "Then channel 16 and the voice message: PAN PAN ×3 or SÉCURITÉ ×3."
     ]},
-    { h: "Urgency: PAN PAN", p: [
+    { h: "Urgency: PAN PAN", lead: { tag: "The definition", t: "Urgency: PAN PAN", col: "#1c7ed6", q: "Pan Pan is the urgency radio signal that indicates a serious situation concerning the safety of the vessel or of those on board, but without grave and imminent danger requiring immediate assistance as a Mayday does.", qs: "" }, p: [
       "A serious situation for the safety of the vessel or of a person on board, but no grave and imminent danger.",
       "PAN PAN ×3 · All stations ×3 · This is ×3 · call sign and MMSI · Position · nature and help required · persons on board · Over.",
       "Stay on the channel given; move only if the coast station asks you to.",
       "Medical advice: a PAN PAN addressed to the specific coast station, not to all ships; it will move you to a working channel (e.g. 67)."
+   
+    ], box: [
+      { tag: "Example · engine failure", t: "PAN PAN message", col: "#1c7ed6", lt: [["", "PAN PAN, PAN PAN, PAN PAN"], ["", "All ships, all ships, all ships"], ["", "This is HIDEAWAY, HIDEAWAY, HIDEAWAY"], ["", "Call sign MYFT7 (Mike Yankee Foxtrot Tango Seven), MMSI 235059834 (two three five zero five nine eight three four)"], ["", "Position 50°24.59′N 003°26.30′W (five zero degrees two four decimal five nine minutes north, zero zero three degrees two six decimal three zero minutes west)"], ["", "We have an engine problem and we require a tow"], ["", "Four persons on board"], ["", "We are a 12-metre sailing yacht"], ["", "Over"]],
+        intro: "After the DSC Urgency announcement (ALL SHIPS) comes the voice message on 16, addressed to All ships." },
+      { tag: "Medical advice", t: "Medical advice request", col: "#0b6e8a", lt: [["", "PAN PAN, PAN PAN, PAN PAN"], ["", "Bayport Coastguard, Bayport Coastguard, Bayport Coastguard"], ["", "This is LUCY FIVE, LUCY FIVE, LUCY FIVE"], ["", "Call sign MGL24 (Mike Golf Lima Two Four), MMSI 235012345 (two three five zero one two three four five)"], ["", "Position one mile south of Bayport"], ["", "I require medical advice"], ["", "One person on board with a broken leg"], ["", "Over"]],
+        intro: "PAN PAN addressed to the specific coast station, not to all stations: it will move you to a working channel." }
     ]},
-    { h: "Safety: SÉCURITÉ", k: "Sicurezza: SÉCURITÉ", p: [
+    { h: "Safety: SÉCURITÉ", k: "Sicurezza: SÉCURITÉ", lead: { tag: "The definition", t: "Safety: SÉCURITÉ", col: "#9a7400", q: "Sécurité is the international safety radio signal: it announces that an important message about the safety of navigation or important weather warnings is about to be transmitted.", qs: "" }, p: [
       "It announces an important message about the safety of navigation or a weather warning.",
       "SÉCURITÉ ×3 · All stations ×3 · This is ×3 · (call sign, MMSI) · Position · the danger or the warning · Out.",
       "It ends with OUT, not OVER: you do not expect a reply.",
       "A coast station's MMSI starts with 00 (e.g. 002320011)."
+   
+    ], box: [
+      { tag: "Example · from the Coastguard", t: "SÉCURITÉ · gale warning", col: "#9a7400", lt: [["", "SÉCURITÉ, SÉCURITÉ, SÉCURITÉ"], ["", "All stations, all stations, all stations"], ["", "This is BAYPORT COASTGUARD, BAYPORT COASTGUARD, BAYPORT COASTGUARD"], ["", "Gale warning"], ["", "Southwesterly gale force eight expected in sea areas Bayport and Westhaven within the next six hours"], ["", "Out"]],
+        intro: "First comes the DSC announcement from the coast station: its MMSI begins with 00 (00 + MID + station digits)." },
+      { tag: "Example · from a boat", t: "SÉCURITÉ · sighting", col: "#b85d00", lt: [["", "SÉCURITÉ, SÉCURITÉ, SÉCURITÉ"], ["", "All stations, all stations, all stations"], ["", "This is MY SEAGULL, MY SEAGULL, MY SEAGULL"], ["", "Call sign HBY37, MMSI 269123012"], ["", "In position 50°12.3′N 003°45.9′W"], ["", "Time 1245 UT"], ["", "Drifting green container marked TR567"], ["", "Ships in the vicinity, keep a sharp lookout"], ["", "Out"]],
+        intro: "A drifting container is a hazard to navigation: it must be reported with a SÉCURITÉ message." },
+      { tag: "Careful", t: "OUT, not OVER", col: "#d7261e",
+        intro: "A SÉCURITÉ ends with OUT and not with OVER: you do not wait for any reply." }
     ]},
     { h: "The four types of call", k: "I quattro tipi di chiamata", p: [
       "DISTRESS: grave and imminent danger, immediate assistance needed.",
