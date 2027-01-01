@@ -690,3 +690,9 @@ ol.cmd li::before{content:counter(c);flex:none;width:26px;height:26px;border-rad
 .sbox .dlg.lt p{display:flex;gap:10px}
 .sbox .dlg.lt i{font-style:normal;flex:none;width:24px;height:24px;border-radius:6px;background:#d7261e;color:#fff;text-align:center;font:700 14px/24px var(--fc)}
 .sbox .fig{margin:10px 0 0}
+.sbox ol.sol{margin:8px 0 0;padding-left:22px}
+.sbox ol.sol li{margin:5px 0}
+.sbox .tscroll{overflow-x:auto;margin-top:8px}
+.sbox table.gt{margin-top:0;font-size:14px}
+.sbox table.gt td:first-child{width:auto;color:inherit}
+.sbox table.gt th:first-child:empty{background:#0f2a44}
