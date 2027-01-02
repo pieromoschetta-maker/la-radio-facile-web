@@ -42,7 +42,7 @@ const SND = { alarm: () => tones(rep([[2100, .25], [1300, .25]], 6)), call: () =
 const fakeOf = () => st.as.startsWith("fake:") && st.boats[st.as.slice(5)];
 const ID = () => { const f = fakeOf(); return f ? { name: f.name, mmsi: f.mmsi } : st.as === "marina" ? { name: cfg.mname, mmsi: cfg.mmmsi } : { name: cfg.name, mmsi: cfg.mmsi }; };
 const idExtra = () => { const f = fakeOf(); return f ? { from: f.mmsi, name: f.name, pos: f.pos, pw: 25 } : st.as === "marina" ? { from: cfg.mmmsi, name: cfg.mname } : {}; };
-const CG_VER = 37;   // da aggiornare insieme a sw.js
+const CG_VER = 38;   // da aggiornare insieme a sw.js
 const mine = mmsi => mmsi === cfg.mmsi || mmsi === cfg.mmmsi;
 const idName = mmsi => mmsi === cfg.mmmsi ? cfg.mname : cfg.name;
 const isCoast = mmsi => /^00/.test(String(mmsi || ""));
@@ -228,7 +228,7 @@ function pttUp() {
   Online.api.stopRec(false, st.txch, Object.assign(idExtra(), { role: st.as }));
   up("radio"); setTimeout(next, 300);
 }
-function sent(v) { if (!st) return; logE({ type: "TX VOICE", ch: v.ch, from: v.name || ID().name, txt: `${v.dur} s${v.ok ? "" : " · NOT SENT"}`, msg: v.ok ? { audio: v.audio, mime: v.mime, pcm: v.pcm, rate: v.rate, name: v.name || ID().name, ch: v.ch, dur: v.dur, from: v.from || cfg.mmsi, pos: v.pos || "", pw: v.pw || 25 } : null, tx: true }); }
+function sent(v) { if (!st) return; logE({ type: "TX VOICE", ch: v.ch, from: v.name || ID().name, txt: `${v.dur} s${v.ok ? "" : " · NOT SENT"}`, warn: v.silent ? T("microfono muto: le barche non sentono niente", "microphone silent: the boats hear nothing") : "", msg: v.ok ? { audio: v.audio, mime: v.mime, pcm: v.pcm, rate: v.rate, name: v.name || ID().name, ch: v.ch, dur: v.dur, from: v.from || cfg.mmsi, pos: v.pos || "", pw: v.pw || 25 } : null, tx: true }); }
 
 /* ---- salva / stampa il giornale ---- */
 function csv() {
@@ -390,7 +390,7 @@ async function join() {
       if (s.status === "on" || s.status === "reconnecting") { st.link = s.status; syncPeers(s.peers); up("top"); up("boats"); up("chart"); }
       else if (s.status === "off") stop();
       else if (s.status === "err") { stop(); if (root.isConnected) form(s.msg || T("Connessione persa. Riprova.", "Connection lost. Try again.")); }
-    }, { netIn, setNet: () => {}, toast: t => note(t), lcd: t => logE({ type: "ERR", from: "RX", txt: t }), release: pttUp, held: () => cgHeld, pos: () => "", pw: () => 25, audioCtx: ctx, sent }, "cg", { stations: [[mname, mmmsi, "marina"]], ver: 2 });
+    }, { netIn, setNet: () => {}, level: v => { const i = document.getElementById("cvu"); if (i) i.style.width = Math.min(100, Math.round(v * 140)) + "%"; }, toast: t => note(t), lcd: t => logE({ type: "ERR", from: "RX", txt: t }), release: pttUp, held: () => cgHeld, pos: () => "", pw: () => 25, audioCtx: ctx, sent }, "cg", { stations: [[mname, mmmsi, "marina"]], ver: 2 });
     st.on = true; mount();
     setTimeout(() => st && Online.api.ctl({ k: "ping" }), 1500);
     logE({ type: "NET", from: cfg.name, txt: T(`console aperta nella stanza ${room}`, `console opened in room ${room}`) });
@@ -601,7 +601,7 @@ function drawRadio() {
   if (sy) { sy.hidden = !say; if (say && sy.dataset.t !== say.text) { sy.dataset.t = say.text; sy.innerHTML = `🎙 ${T("Tieni premuto il PTT sul CH 16 e leggi:", "Hold the PTT on CH 16 and read:")}<b>${esc(say.text)}</b>`; } }
   const p = $("#cptt");
   p.className = "cgc-ptt" + (st.tx ? " tx" : "") + (say && !st.tx ? " say" : "") + (st.as === "marina" ? " m" : "") + (fakeOf() ? " f" : "");
-  p.innerHTML = st.tx ? `● TRANSMITTING · CH ${chName(st.txch)} · ${esc(id.name)} <small>${Math.floor((now - st.txAt) / 1000)} s</small>` : `🎙 PTT · CH ${chName(st.txch)} · ${esc(id.name)} <small>${T("tieni premuto per parlare", "hold to talk")}</small>`;
+  p.innerHTML = st.tx ? `● TRANSMITTING · CH ${chName(st.txch)} · ${esc(id.name)} <small>${Math.floor((now - st.txAt) / 1000)} s</small><span class="cgc-vu"><i id="cvu"></i></span>` : `🎙 PTT · CH ${chName(st.txch)} · ${esc(id.name)} <small>${T("tieni premuto per parlare", "hold to talk")}</small>`;
   $("#dxhint").textContent = dx ? T(`CH ${chName(st.txch)} duplex: la console continua ad ascoltare mentre trasmetti; tra barche questo canale non funziona.`, `CH ${chName(st.txch)} duplex: the console keeps listening while you transmit; between boats this channel does not work.`)
     : T(`CH ${chName(st.txch)} simplex: mentre trasmetti non ricevi su questo canale.`, `CH ${chName(st.txch)} simplex: while you transmit you do not receive on this channel.`);
   $("#clcd").innerHTML = st.rx ? `🔊 RX <b>${esc(st.rx.name)}</b> · CH ${chName(+st.rx.ch)}${queue.length ? ` · +${queue.length} ${T("in coda", "queued")}` : ""}` : `<span>${esc(id.name)} · ${esc(id.mmsi)}</span> <span class="mute">· ${T("in ascolto", "monitoring")}: ${[...st.mon].sort((a, b) => a - b).map(chName).join(" ")}</span>`;

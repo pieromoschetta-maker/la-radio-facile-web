@@ -156,6 +156,8 @@ function stopRec(discard, channel, extra) {
     /* la voce parte anche in PCM μ-law 7 kHz: ogni telefono e computer la riproduce, qualunque formato abbia registrato chi parla */
     const pcm = (raw && raw.n > PCM_RATE * 0.3 && rawPcm(raw)) || await toPcm(blob);   // prima il suono preso direttamente dal microfono, poi la registrazione decodificata
     const v = { ch: channel, dur: Math.round(dur * 10) / 10 };
+    /* microfono muto (dispositivo sbagliato, microfono spento o bloccato): lo dico subito a chi trasmette */
+    if (raw && raw.n && raw.peak < 0.01) { v.silent = true; H.toast(TT("⚠ Il microfono non ha registrato la voce: controlla che sia acceso e che sia quello giusto (impostazioni del browser o del computer).", "⚠ The microphone recorded no voice: check it is on and is the right one (browser or computer settings).")); }
     if (pcm) { v.pcm = pcm; v.rate = PCM_RATE; }
     if (!pcm || pcm.length + b64.length < 190000) { v.mime = blob.type; v.audio = b64; }   // formato originale per le app vecchie, se c'è posto
     else { v.mime = blob.type; v.audio = ""; }   // le app vecchie mostrano «non riproducibile» invece di bloccarsi
@@ -178,9 +180,11 @@ function rawTap(st) {
     if (ctx.state === "suspended") ctx.resume();
     const src = ctx.createMediaStreamSource(st), proc = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
     const parts = []; let n = 0, on = true;
-    proc.onaudioprocess = e => { if (!on) return; const d = e.inputBuffer.getChannelData(0); parts.push(new Float32Array(d)); n += d.length; };
+    let peak = 0;
+    proc.onaudioprocess = e => { if (!on) return; const d = e.inputBuffer.getChannelData(0); parts.push(new Float32Array(d)); n += d.length;
+      let m = 0; for (let i = 0; i < d.length; i += 4) { const v = Math.abs(d[i]); if (v > m) m = v; } if (m > peak) peak = m; H.level && H.level(m); };
     src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
-    return { stop() { if (!on) return this.res; on = false; try { src.disconnect(); proc.disconnect(); mute.disconnect(); } catch (e) {} this.res = { parts, n, rate: ctx.sampleRate }; return this.res; } };
+    return { stop() { if (!on) return this.res; on = false; try { src.disconnect(); proc.disconnect(); mute.disconnect(); } catch (e) {} this.res = { parts, n, rate: ctx.sampleRate, peak }; return this.res; } };
   } catch (e) { return null; }
 }
 function rawPcm(raw) {
