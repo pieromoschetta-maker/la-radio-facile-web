@@ -19,7 +19,7 @@ const DUPLEX = new Set([1,2,3,4,5,7,18,19,20,21,22,23,24,25,26,27,28,60,61,62,63
 const LOWCH = [6, 8, 72, 77, 80, 37, 12, 14, 67, 69, 73];
 const CATS = ["ROUTINE", "SAFETY", "URGENCY"];
 
-let root, cfg, st = null, actx = null, queue = [], busy = false, tick = null, saveT = null;
+let root, cfg, st = null, actx = null, queue = [], busy = false, busyT = 0, tick = null, saveT = null;
 const fresh = () => ({ on: false, peers: [], boats: {}, log: [], alerts: [], as: "cg", txch: 16, mon: new Set(CHS), vol: 8, tx: false, act: {},
   sel: null, cat: "ROUTINE", wch: 72, note: "", link: "on", rx: null, timer: { run: false, t0: 0, acc: 0 } });
 
@@ -42,7 +42,7 @@ const SND = { alarm: () => tones(rep([[2100, .25], [1300, .25]], 6)), call: () =
 const fakeOf = () => st.as.startsWith("fake:") && st.boats[st.as.slice(5)];
 const ID = () => { const f = fakeOf(); return f ? { name: f.name, mmsi: f.mmsi } : st.as === "marina" ? { name: cfg.mname, mmsi: cfg.mmmsi } : { name: cfg.name, mmsi: cfg.mmsi }; };
 const idExtra = () => { const f = fakeOf(); return f ? { from: f.mmsi, name: f.name, pos: f.pos, pw: 25 } : st.as === "marina" ? { from: cfg.mmmsi, name: cfg.mname } : {}; };
-const CG_VER = 36;   // da aggiornare insieme a sw.js
+const CG_VER = 37;   // da aggiornare insieme a sw.js
 const mine = mmsi => mmsi === cfg.mmsi || mmsi === cfg.mmmsi;
 const idName = mmsi => mmsi === cfg.mmmsi ? cfg.mname : cfg.name;
 const isCoast = mmsi => /^00/.test(String(mmsi || ""));
@@ -142,7 +142,7 @@ function enqueue(m) { if (+m.ch === 16) { const i = queue.findIndex(q => +q.ch !
 function next() {
   if (!st || busy || !queue.length) return;
   if (st.tx && !DUPLEX.has(st.txch)) return;            // in simplex aspetto la fine della trasmissione
-  const m = queue.shift(); busy = true; st.rx = { name: m.name || m.from, ch: m.ch }; up("radio");
+  const m = queue.shift(); busy = true; busyT = Date.now() + ((+m.dur || 20) + 8) * 1000; st.rx = { name: m.name || m.from, ch: m.ch }; up("radio");
   Online.api.play(m, st.vol / 10, () => { busy = false; if (st) st.rx = null; up("radio"); setTimeout(next, 250); });
 }
 
@@ -200,7 +200,7 @@ function step(i, k) {
     logE({ type: "TX DSC RELAY", ch: 70, from: cfg.name, to: "ALL SHIPS", txt: `DISTRESS RELAY · ${a.name} · ${a.nature} · ${a.pos}`, tx: true, hot: true }); }
   if (k === "silence") { st.sil = { about: a.from }; Online.api.ctl({ k: "seelonce", on: true, word: "MAYDAY", about: a.from, aboutName: a.name }); }
   if (k === "feenee") { st.sil = null; Online.api.ctl({ k: "seelonce", on: false, word: "FEENEE", about: a.from, aboutName: a.name }); }
-  if (SCRIPT[k]) { setTx(16); logE({ type: "VOICE SCRIPT", ch: 16, from: cfg.name, to: k === "voice" || k === "uvoice" ? a.name : "ALL STATIONS", txt: SCRIPT[k](a), tx: true, hot: true }); }
+  if (SCRIPT[k]) { setTx(16); st.say = { text: SCRIPT[k](a), until: Date.now() + 90000 }; note(T("Ora tieni premuto il PTT sul 16 e leggi la frase sopra il PTT.", "Now hold the PTT on 16 and read the words above the PTT.")); logE({ type: "VOICE SCRIPT", ch: 16, from: cfg.name, to: k === "voice" || k === "uvoice" ? a.name : "ALL STATIONS", txt: SCRIPT[k](a), tx: true, hot: true }); }
   a.steps[k] = utc();
   if (k === "listen") { setTx(16); st.mon.add(16); }
   if (k === "feenee" || k === "uclose") { a.closed = true; a.closedAt = Date.now(); const b = st.boats[a.from]; if (b && (k === "feenee" || b.status !== "DISTRESS")) { b.status = "OK"; b.dpos = ""; } }
@@ -224,7 +224,7 @@ async function pttDown() {
   if (!ok && st) { st.tx = false; up("radio"); }
 }
 function pttUp() {
-  cgHeld = false; if (!st || !st.tx) return; st.tx = false;
+  cgHeld = false; if (!st || !st.tx) return; st.tx = false; if (st.say && Date.now() - st.txAt > 1500) st.say = null;
   Online.api.stopRec(false, st.txch, Object.assign(idExtra(), { role: st.as }));
   up("radio"); setTimeout(next, 300);
 }
@@ -254,6 +254,68 @@ function printLog() {
     ${st.log.slice().reverse().map(e => `<tr class="${e.hot ? "hot" : ""}"><td>${esc(e.utc)}</td><td>${e.ch ? chName(+e.ch) : ""}</td><td>${esc(e.from)}</td><td>${esc(e.to || "")}</td><td>${esc(e.type)}</td><td>${esc(e.txt)}${e.warn ? " ⚠ " + esc(e.warn) : ""}</td></tr>`).join("")}</tbody></table>
     ${boats.length ? `<h2>${T("Note per il debriefing", "Debrief notes")}</h2><ul>${boats.filter(b => !b.fake).map(b => `<li><b>${esc(b.name)}</b> ${esc(b.mmsi)}: ${b.flags.length ? esc(b.flags.join(" · ")) : T("nessuna segnalazione automatica", "no automatic flags")}</li>`).join("")}</ul><p>${T("Le valutazioni si stampano a parte, una scheda per barca (scheda EVALUATION).", "Evaluations print separately, one sheet per vessel (EVALUATION tab).")}</p>` : ""}`;
   document.body.classList.add("cgprinting"); window.print(); setTimeout(() => document.body.classList.remove("cgprinting"), 500);
+}
+
+/* ---- PDF semplice (A4, Helvetica) fatto qui, senza librerie: una pagina per barca ---- */
+const W1252 = { "€": 128, "‚": 130, "„": 132, "…": 133, "‘": 145, "’": 146, "“": 147, "”": 148, "•": 149, "–": 150, "—": 151, "™": 153 };
+const pdfTxt = t => String(t == null ? "" : t).replace(/[✓✔]/g, "OK").replace(/[✗✘]/g, "NO").replace(/×/g, "x").replace(/[⚠⚑]/g, "!")
+  .split("").map(c => { const k = c.charCodeAt(0); if (W1252[c]) return String.fromCharCode(W1252[c]); if (k < 32) return " "; return k < 256 ? c : "?"; }).join("")
+  .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+function pdfWrap(t, size, width) {   // a capo secondo la larghezza (stima per Helvetica)
+  const max = Math.max(8, Math.floor(width / (size * 0.5))), out = [];
+  String(t || "").split(/\n/).forEach(par => { let line = ""; par.split(/\s+/).forEach(w => { if ((line + " " + w).trim().length > max) { if (line) out.push(line); line = w; } else line = (line + " " + w).trim(); }); out.push(line); });
+  return out;
+}
+function makePdf(pages) {   // pages: array di liste di comandi {t, x, y, size, bold} o {line:[x1,y1,x2,y2]} o {rect:[x,y,w,h], fill}
+  const objs = [], add = o => { objs.push(o); return objs.length; };
+  const cat = add(""), pagesId = add(""), f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"), f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  const kids = pages.map(cmds => {
+    const body = cmds.map(c => c.line ? `0.6 G 0.6 w ${c.line[0]} ${c.line[1]} m ${c.line[2]} ${c.line[3]} l S` : c.rect ? `${c.fill || "0.93"} g ${c.rect.join(" ")} re f 0 g`
+      : `BT /${c.bold ? "F2" : "F1"} ${c.size || 10} Tf ${c.x} ${c.y} Td (${pdfTxt(c.t)}) Tj ET`).join("\n");
+    const cs = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+    return add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${cs} 0 R >>`);
+  });
+  objs[cat - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => k + " 0 R").join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"; const off = [];
+  objs.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
+  const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+  return new Blob([bytes], { type: "application/pdf" });
+}
+function evalPage(b) {
+  const e = (st.ev && st.ev[b.mmsi]) || { c: {}, note: "" }, c = [], L = 50, R = 545; let y = 790;
+  const txt = (t, x, size, bold) => c.push({ t, x, y, size, bold });
+  txt(T("SCHEDA DI VALUTAZIONE SRC", "SRC EVALUATION SHEET"), L, 16, true); y -= 20;
+  txt(`${b.name} · MMSI ${b.mmsi}`, L, 13, true); y -= 16;
+  txt(`${T("Stanza", "Room")} ${cfg.room} · ${new Date().toISOString().slice(0, 10)} · ${T("Stazione costiera", "Coast station")} ${cfg.name} ${cfg.mmsi} · ${T("tempo", "time")} ${tmr()}`, L, 9); y -= 22;
+  c.push({ rect: [L, y - 4, R - L, 16] }); txt(T("Voce", "Item"), L + 4, 9, true); txt(T("Che cosa si guarda", "What is checked"), L + 130, 9, true); txt(T("Esito", "Result"), R - 44, 9, true); y -= 18;
+  const M = { 1: "OK", 2: "NO", 0: "-" };
+  EVAL().forEach(([k, l, d]) => { const lines = pdfWrap(d, 9, 300); const h = Math.max(1, lines.length) * 12 + 6;
+    txt(l, L + 4, 9, true); lines.forEach((ln, i) => c.push({ t: ln, x: L + 130, y: y - i * 12, size: 9 })); txt(M[e.c[k] || 0], R - 40, 10, true);
+    y -= h; c.push({ line: [L, y + 8, R, y + 8] }); });
+  const n = v => EVAL().filter(([k]) => (e.c[k] || 0) === v).length;
+  y -= 10; txt(`OK ${n(1)} · NO ${n(2)} · - ${n(0)}`, L, 11, true); y -= 22;
+  txt(T("Segnalazioni automatiche", "Automatic flags") + ":", L, 10, true); y -= 14;
+  pdfWrap(b.flags.length ? b.flags.join(" · ") : T("nessuna", "none"), 9, R - L).forEach(ln => { txt(ln, L, 9); y -= 12; }); y -= 10;
+  txt(T("Note per il debriefing", "Debrief notes") + ":", L, 10, true); y -= 14;
+  pdfWrap(e.note || "", 10, R - L).slice(0, 18).forEach(ln => { txt(ln, L, 10); y -= 13; });
+  y = Math.min(y - 30, 130); c.push({ line: [L, y, L + 200, y] }); c.push({ line: [R - 200, y, R, y] }); y -= 12;
+  txt(T("Istruttore", "Instructor"), L, 9); txt(T("Allievo", "Student"), R - 200, 9);
+  y = 40; txt("Marine Radio Made Easy", L, 8);
+  return c;
+}
+function savePdfs(which) {
+  const boats = Object.values(st.boats).filter(b => !b.fake && (which === "all" || b.mmsi === which));
+  const day = new Date().toISOString().slice(0, 10);
+  boats.forEach((b, i) => setTimeout(() => {
+    const name = `evaluation-${cfg.room}-${day}-${b.name.replace(/\W+/g, "_")}.pdf`, blob = makePdf([evalPage(b)]);
+    try { const f = new File([blob], name, { type: "application/pdf" }); if (boats.length === 1 && navigator.canShare && navigator.canShare({ files: [f] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { navigator.share({ files: [f], title: name }).catch(() => {}); return; } } catch (e) {}
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }, i * 700));
+  note(T(`${boats.length} PDF salvat${boats.length > 1 ? "i" : "o"} nei Download (uno per barca).`, `${boats.length} PDF saved in Downloads (one per vessel).`));
 }
 
 /* scheda di valutazione: una pagina per allievo/radio, separata dal giornale */
@@ -359,6 +421,8 @@ function mount() {
   tick = setInterval(() => {
     if (!st) return;
     if (!root.isConnected || !$("#p-top")) return;          // su un'altra pagina: la console resta collegata in sottofondo
+    if (busy && Date.now() > busyT) { busy = false; st.rx = null; Online.api.stopPlay(); next(); }   // una voce rimasta appesa non blocca le successive
+    if (!busy && queue.length) next();
     const c = $("#clk"); if (c) c.textContent = utc() + " UTC";
     const t = $("#tmr"); if (t) t.textContent = tmr();
     up("radio"); if (st.alerts.some(a => !a.closed)) up("alertsClock");
@@ -417,7 +481,9 @@ function drawTop() {
 
 const age = a => { const s = Math.floor(((a.closed ? a.closedAt : Date.now()) - a.t0) / 1000); return `+${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
 function drawAlerts() {
-  const el = $("#p-alerts");
+  const el = $("#p-alerts"); if (!el) return;
+  const sig = JSON.stringify([st.alerts.map(a => [a.kind, a.from, a.n, a.nature, a.pos, a.closed, a.steps]), (st.calls || []).map(c => c.id), st.log.filter(e => e.ackable).length, st.as, st.alerts.filter(a => !a.closed || Date.now() - a.closedAt < 600000).length]);
+  if (el.dataset.sig === sig) return; el.dataset.sig = sig;
   const list = st.alerts.filter(a => !a.closed || Date.now() - a.closedAt < 600000);
   el.innerHTML = list.map(a => {
     const i = st.alerts.indexOf(a), SS = stepsOf(a), nextK = (SS.find(([k]) => !a.steps[k] && k !== "relay") || [])[0];
@@ -490,6 +556,7 @@ function buildRadio() {
     <div class="cgc-lcd" id="clcd" aria-live="polite"></div>
     <div class="cgc-row"><label>TX CH <select id="ctx">${opts(st.txch, CHS)}</select></label>
       <span class="cgc-quick">${[16, 67, 80, 72].map(c => `<button class="cgc-chip" data-q="${c}">${chName(c)}</button>`).join("")}</span></div>
+    <div class="cgc-say" id="csay" hidden></div>
     <button class="cgc-ptt" id="cptt"></button>
     <p class="small mute" id="dxhint"></p>
     <h4>DSC</h4>
@@ -530,8 +597,10 @@ function drawRadio() {
   root.querySelectorAll("[data-mon]").forEach(b => { const c = +b.dataset.mon; b.classList.toggle("on", st.mon.has(c)); b.classList.toggle("act", now - (st.act[c] || 0) < 4000 || !!(st.rx && +st.rx.ch === c)); b.classList.toggle("tx", st.tx && st.txch === c); });
   const sel = $("#ctx"); if (sel && +sel.value !== st.txch) sel.value = st.txch;
   root.querySelectorAll("[data-q]").forEach(b => b.classList.toggle("on", +b.dataset.q === st.txch));
+  const sy = $("#csay"), say = st.say && now < st.say.until ? st.say : null;
+  if (sy) { sy.hidden = !say; if (say && sy.dataset.t !== say.text) { sy.dataset.t = say.text; sy.innerHTML = `🎙 ${T("Tieni premuto il PTT sul CH 16 e leggi:", "Hold the PTT on CH 16 and read:")}<b>${esc(say.text)}</b>`; } }
   const p = $("#cptt");
-  p.className = "cgc-ptt" + (st.tx ? " tx" : "") + (st.as === "marina" ? " m" : "") + (fakeOf() ? " f" : "");
+  p.className = "cgc-ptt" + (st.tx ? " tx" : "") + (say && !st.tx ? " say" : "") + (st.as === "marina" ? " m" : "") + (fakeOf() ? " f" : "");
   p.innerHTML = st.tx ? `● TRANSMITTING · CH ${chName(st.txch)} · ${esc(id.name)} <small>${Math.floor((now - st.txAt) / 1000)} s</small>` : `🎙 PTT · CH ${chName(st.txch)} · ${esc(id.name)} <small>${T("tieni premuto per parlare", "hold to talk")}</small>`;
   $("#dxhint").textContent = dx ? T(`CH ${chName(st.txch)} duplex: la console continua ad ascoltare mentre trasmetti; tra barche questo canale non funziona.`, `CH ${chName(st.txch)} duplex: the console keeps listening while you transmit; between boats this channel does not work.`)
     : T(`CH ${chName(st.txch)} simplex: mentre trasmetti non ricevi su questo canale.`, `CH ${chName(st.txch)} simplex: while you transmit you do not receive on this channel.`);
@@ -662,11 +731,11 @@ function drawEval() {
       <td class="nw">${[1, 2, 0].map(v => `<button class="cgc-mark m${v} ${(e.c[k] || 0) === v ? "on" : ""}" data-ev="${k}:${v}">${MARK[v]}</button>`).join("")}</td></tr>`).join("")}</tbody></table>
     <p class="small"><b>${T("Segnalazioni automatiche", "Automatic flags")}:</b> ${cur.flags.length ? esc(cur.flags.join(" · ")) : T("nessuna", "none")}</p>
     <label class="small mute">${T("Note per il debriefing", "Debrief notes")}<textarea id="evnote" rows="3">${esc(e.note)}</textarea></label>
-    <div class="cgc-row"><button class="cgc-btn" id="evpr">🖨 ${T("Stampa la scheda di", "Print the sheet of")} ${esc(cur.name)}</button><button class="cgc-btn" id="evsv">⬇ ${T("Salva la scheda di", "Save the sheet of")} ${esc(cur.name)}</button></div>
-    <div class="cgc-row"><button class="cgc-btn ghost" id="evpra">🖨 ${T("Stampa tutte (una pagina per barca)", "Print all (one page per vessel)")}</button><button class="cgc-btn ghost" id="evsva">⬇ ${T("Salva tutte", "Save all")}</button></div>
-    <p class="small mute">${T("Una pagina sola per barca, senza il giornale radio. «Salva» crea un file che si apre e si stampa da qualunque computer o telefono; dalla stampa puoi anche scegliere «Salva come PDF».", "One page per vessel, without the radio log. «Save» makes a file that opens and prints on any computer or phone; in the print dialog you can also choose «Save as PDF».")}</p>`;
+    <div class="cgc-row"><button class="cgc-btn" id="evpr">🖨 ${T("Stampa la scheda di", "Print the sheet of")} ${esc(cur.name)}</button><button class="cgc-btn" id="evsv">⬇ PDF ${T("di", "of")} ${esc(cur.name)}</button></div>
+    <div class="cgc-row"><button class="cgc-btn ghost" id="evpra">🖨 ${T("Stampa tutte (una pagina per barca)", "Print all (one page per vessel)")}</button><button class="cgc-btn ghost" id="evsva">⬇ ${T("PDF di tutte (uno per barca)", "PDF of all (one per vessel)")}</button></div>
+    <p class="small mute">${T("Una pagina sola per barca, senza il giornale radio. «PDF» salva nei Download un file PDF per ogni barca, pronto da stampare o mandare.", "One page per vessel, without the radio log. «PDF» saves one PDF file per vessel in Downloads, ready to print or send.")}</p>`;
   el.querySelectorAll("[data-evs]").forEach(b => b.onclick = () => { st.evSel = b.dataset.evs; up("eval"); });
-  $("#evpr").onclick = () => printEval(cur.mmsi); $("#evpra").onclick = () => printEval("all"); $("#evsv").onclick = () => printEval(cur.mmsi, true); $("#evsva").onclick = () => printEval("all", true);
+  $("#evpr").onclick = () => printEval(cur.mmsi); $("#evpra").onclick = () => printEval("all"); $("#evsv").onclick = () => savePdfs(cur.mmsi); $("#evsva").onclick = () => savePdfs("all");
   el.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => { const [k, v] = b.dataset.ev.split(":"); e.c[k] = +v; saveJ(evKey(), st.ev); up("eval"); });
   $("#evnote").oninput = ev => { e.note = ev.target.value; clearTimeout(st.evT); st.evT = setTimeout(() => saveJ(evKey(), st.ev), 500); };
 }

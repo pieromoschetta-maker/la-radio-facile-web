@@ -117,7 +117,7 @@ const send = payload => ch && ch.send({ type: "broadcast", event: "msg", payload
 /* ---- registrazione dal PTT ---- */
 /* 6. formato della voce: prima AAC in MP4, che iPhone e Android riproducono entrambi;
    se il telefono non lo sa registrare, WebM/Opus (Android) o MP4 generico (iPhone) */
-const mime = () => ["audio/mp4;codecs=mp4a.40.2", "audio/mp4;codecs=aac", "audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+const mime = () => ["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4;codecs=aac", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
 /* il microfono si apre solo mentre si tiene premuto il PTT e si chiude subito dopo:
    su Android un microfono lasciato aperto mette il telefono in «modalità chiamata» (audio basso, registrazioni vuote) */
 let want = false, pendingStop = null;
@@ -135,6 +135,7 @@ async function startRec(opt) {
   const mine = chunks;
   rec.ondataavailable = e => e.data && e.data.size && mine.push(e.data);
   rec._st = st; rec._chunks = mine;
+  rec._raw = rawTap(st);
   rec.start(250); recT = Date.now();
   rec._cut = setTimeout(() => H.release(), MAX_SEC * 1000);
   return true;
@@ -143,9 +144,9 @@ function stopRec(discard, channel, extra) {
   want = false;
   if (!rec) { pendingStop = channel; return; }
   const r = rec; rec = null; stream = null; clearTimeout(r._cut);
-  if (discard) { try { r.stop(); } catch (e) {} closeMic(r._st); return; }
+  if (discard) { try { r.stop(); } catch (e) {} r._raw && r._raw.stop(); closeMic(r._st); return; }
   r.onstop = async () => {
-    closeMic(r._st); const chunks = r._chunks;
+    const raw = r._raw && r._raw.stop(); closeMic(r._st); const chunks = r._chunks;
     const dur = (Date.now() - recT) / 1000;
     if (dur < 0.4) { H.toast(TT("Messaggio troppo breve: tieni premuto il PTT mentre parli", "Message too short: hold the PTT while you talk")); return; }
     const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
@@ -153,7 +154,7 @@ function stopRec(discard, channel, extra) {
     if (blob.size > MAX_BYTES) { H.toast("Message too long: talk for less than " + MAX_SEC + " seconds."); return; }
     const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
     /* la voce parte anche in PCM μ-law 7 kHz: ogni telefono e computer la riproduce, qualunque formato abbia registrato chi parla */
-    const pcm = await toPcm(blob);
+    const pcm = (raw && raw.n > PCM_RATE * 0.3 && rawPcm(raw)) || await toPcm(blob);   // prima il suono preso direttamente dal microfono, poi la registrazione decodificata
     const v = { ch: channel, dur: Math.round(dur * 10) / 10 };
     if (pcm) { v.pcm = pcm; v.rate = PCM_RATE; }
     if (!pcm || pcm.length + b64.length < 190000) { v.mime = blob.type; v.audio = b64; }   // formato originale per le app vecchie, se c'è posto
@@ -170,19 +171,39 @@ const PCM_RATE = 7000;   // 7 kHz: tutta la banda della voce VHF (fino a 3,5 kHz
 let tmpCtx = null;
 const ulawEnc = x => { let s = Math.round(Math.max(-1, Math.min(1, x)) * 32635); const sign = s < 0 ? 0x80 : 0; if (sign) s = -s; s += 132; let e = 7; for (let m = 0x4000; (s & m) === 0 && e > 0; m >>= 1) e--; return ~(sign | (e << 4) | ((s >> (e + 3)) & 0x0f)) & 0xff; };
 const ULAW = new Float32Array(256).map((_, i) => { const u = ~i & 0xff, e = (u >> 4) & 7; const t = ((((u & 0x0f) << 3) + 132) << e) - 132; return (u & 0x80 ? -t : t) / 32768; });
+/* presa diretta dal microfono mentre si tiene premuto il PTT: non dipende dal formato che il telefono o il computer sa registrare */
+function rawTap(st) {
+  try {
+    const ctx = (H.audioCtx && H.audioCtx()) || tmpCtx || (tmpCtx = new (window.AudioContext || window.webkitAudioContext)());
+    if (ctx.state === "suspended") ctx.resume();
+    const src = ctx.createMediaStreamSource(st), proc = ctx.createScriptProcessor(4096, 1, 1), mute = ctx.createGain(); mute.gain.value = 0;
+    const parts = []; let n = 0, on = true;
+    proc.onaudioprocess = e => { if (!on) return; const d = e.inputBuffer.getChannelData(0); parts.push(new Float32Array(d)); n += d.length; };
+    src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    return { stop() { if (!on) return this.res; on = false; try { src.disconnect(); proc.disconnect(); mute.disconnect(); } catch (e) {} this.res = { parts, n, rate: ctx.sampleRate }; return this.res; } };
+  } catch (e) { return null; }
+}
+function rawPcm(raw) {
+  const d = new Float32Array(raw.n); let o = 0; raw.parts.forEach(p => { d.set(p, o); o += p.length; });
+  return encPcm(d, raw.rate);
+}
+function encPcm(d, rate) {
+  const r = rate / PCM_RATE, n = Math.floor(d.length / r);
+  if (n < PCM_RATE * 0.2) return null;
+  let peak = 0; for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
+  if (peak < 0.0005) return null;   // silenzio assoluto: microfono non arrivato, provo con la registrazione
+  const g = peak > 0.02 ? Math.min(6, 0.9 / peak) : 1;   // volume uniforme tra telefoni e computer
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r)); let t = 0; for (let j = a; j < b; j++) t += d[j]; out[i] = ulawEnc(t / (b - a) * g); }
+  let bin = ""; for (let i = 0; i < n; i += 8192) bin += String.fromCharCode.apply(null, out.subarray(i, i + 8192));
+  return btoa(bin);
+}
 async function toPcm(blob) {
   try {
     const ctx = (H.audioCtx && H.audioCtx()) || tmpCtx || (tmpCtx = new (window.AudioContext || window.webkitAudioContext)());
     const data = await blob.arrayBuffer();
     const buf = await new Promise((ok, ko) => { const pr = ctx.decodeAudioData(data, ok, ko); if (pr && pr.catch) pr.catch(ko); });
-    const d = buf.getChannelData(0), r = buf.sampleRate / PCM_RATE, n = Math.floor(d.length / r);
-    if (n < PCM_RATE * 0.2) return null;
-    let peak = 0; for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
-    const g = peak > 0.02 ? Math.min(6, 0.9 / peak) : 1;   // volume uniforme tra telefoni e computer
-    const out = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r)); let t = 0; for (let j = a; j < b; j++) t += d[j]; out[i] = ulawEnc(t / (b - a) * g); }
-    let bin = ""; for (let i = 0; i < n; i += 8192) bin += String.fromCharCode.apply(null, out.subarray(i, i + 8192));
-    return btoa(bin);
+    return encPcm(buf.getChannelData(0), buf.sampleRate);
   } catch (e) { return null; }
 }
 /* dal PCM a un AudioBuffer alla frequenza del contesto (interpolazione lineare), oppure a un WAV per <audio> */
@@ -212,7 +233,8 @@ function retryOnTap() {
 async function play(p, vol, done, fromTap, fx) {
   fx = fx || {};
   stopPlay();
-  let finished = false; const end = () => { if (finished) return; finished = true; srcNode = null; playing = null; done && done(); };
+  let finished = false; const end = () => { if (finished) return; finished = true; if (curEnd === end) curEnd = null; srcNode = null; playing = null; done && done(); };
+  curEnd = end;
   const ctx = H.audioCtx && H.audioCtx(); let why = "";
   const from = p.name || p.from || "?", kind = p.pcm ? "PCM" : (p.mime || "?").split(";")[0];
   if (!p.pcm && !p.audio) { end(); return; }
@@ -244,10 +266,14 @@ async function play(p, vol, done, fromTap, fx) {
     waiting = { p, vol, done, fx }; H.toast("📢 Voice received: tap the screen to listen"); retryOnTap();
   }
 }
+let curEnd = null;
+/* fermare una voce chiude sempre il suo turno: chi aspetta (coda della console, display della radio) non resta bloccato */
 function stopPlay() {
-  if (srcNode) { try { srcNode.stop(); } catch (e) {} srcNode = null; }
-  if (playing && playing.pause) { try { playing.pause(); } catch (e) {} }
+  const e = curEnd; curEnd = null;
+  if (srcNode) { try { srcNode.onended = null; srcNode.stop(); } catch (x) {} srcNode = null; }
+  if (playing && playing.pause) { try { playing.onended = null; playing.pause(); } catch (x) {} }
   playing = null;
+  if (e) e();
 }
 
 const api = {
