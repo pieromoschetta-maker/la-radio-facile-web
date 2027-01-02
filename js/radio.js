@@ -163,8 +163,13 @@ function audio() {
       src.connect(f); f.connect(noise); noise.connect(ctx.destination); src.start();
     }
     if (ctx.state === "suspended") ctx.resume();
+    /* telefoni: a ogni tocco l'audio si riattiva (iPhone e Android lo sospendono dopo il microfono o lo schermo spento) */
+    if (!unlockOn) { unlockOn = true; const un = () => { if (!ctx) return; if (ctx.state !== "running") ctx.resume().catch(() => {});
+      try { const b = ctx.createBuffer(1, 1, ctx.sampleRate), x = ctx.createBufferSource(); x.buffer = b; x.connect(ctx.destination); x.start(); } catch (e) {} };
+      ["pointerdown", "touchend", "keydown"].forEach(t => document.addEventListener(t, un, true)); }
   } catch (e) { ctx = null; }
 }
+let unlockOn = false;
 let nbuf = null;
 /* fruscio breve (coda di squelch) e scatto del tasto PTT, come una radio vera */
 function crack(dur, vol, freq = 1800, q = .6) {
@@ -624,11 +629,12 @@ function netIn(m) {
   if (m.type === "voice") {
     const hear = m.ch === s.ch || (s.dw && m.ch === 16);
     if (!hear) return;
-    if (DUPLEX.has(+m.ch) && !/^00/.test(String(m.from))) { addLog(`CH ${pad(m.ch)} DUPLEX · ${nm} NOT HEARD (SHIP TO SHIP)`); return; }
+    const why = t => { addLog(t); s.msg = t; draw(); };   // perché una voce non si sente: anche sul display
+    if (DUPLEX.has(+m.ch) && !/^00/.test(String(m.from))) { why(`CH ${pad(m.ch)} DUPLEX · ${nm} NOT HEARD (SHIP TO SHIP)`); return; }
     const L = link(m.pos, m.pw), sig = L.voice;
-    if (!sig) { addLog("NO SIGNAL " + nm + " · OUT OF RANGE"); return; }                       // troppo lontano per questa potenza
-    if (s.sql > sig) { addLog("SQL " + s.sql + " · WEAK SIGNAL " + nm + " (" + sig + ")"); return; }   // squelch chiuso: non si sente niente
-    if (s.tx) { addLog("MISSED " + nm + " (YOU WERE TRANSMITTING)"); return; }   // simplex: chi trasmette non riceve
+    if (!sig) { why("NO SIGNAL " + nm + " · OUT OF RANGE"); return; }                       // troppo lontano per questa potenza
+    if (s.sql > sig) { why("SQL " + s.sql + " · WEAK SIGNAL " + nm + " (" + sig + ")"); return; }   // squelch chiuso: non si sente niente
+    if (s.tx) { why("MISSED " + nm + " (YOU WERE TRANSMITTING)"); return; }   // simplex: chi trasmette non riceve
     s.rx = true; s.noisy = sig <= 3 ? sig : 0;
     s.msg = "RX " + nm + " · CH " + pad(m.ch) + " · SIG " + sig + (L.nm != null && !L.remote ? " · " + (L.nm < 10 ? L.nm.toFixed(1) : Math.round(L.nm)) + " NM" : "");
     addLog("RX VOICE " + nm + " CH " + pad(m.ch) + " SIG " + sig); draw(); burst(180);

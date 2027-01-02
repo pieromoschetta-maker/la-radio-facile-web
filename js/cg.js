@@ -118,7 +118,9 @@ function netIn(m) {
       if (toMe) SND.call();
       if (b && toMe && (m.cat === "URGENCY" || m.cat === "SAFETY")) priAlert(m, b, m.cat);
       else if (b && m.cat === "URGENCY" && b.status !== "DISTRESS") b.status = "URGENCY";
-      logE({ type: "DSC IND", ch: 70, from, to, txt: `${m.cat} · WORK CH ${chName(+m.wch)}`, ackable: toMe ? { to: m.from, wch: m.wch, as: m.to } : null }); break;
+      { const e = logE({ type: "DSC IND", ch: 70, from, to, txt: `${m.cat} · WORK CH ${chName(+m.wch)}`, ackable: toMe ? { to: m.from, wch: m.wch, as: m.to } : null });
+        if (toMe) { st.calls = (st.calls || []).filter(c => c.from !== m.from); st.calls.unshift({ id: e.id, from: m.from, name: from, to, cat: m.cat, wch: m.wch, t: utc().slice(0, 5) }); up("alerts"); } }
+      break;
     case "ack": if (toMe) SND.ack(); logE({ type: "DSC ACK", ch: 70, from, to, txt: `ABLE · CH ${chName(+m.wch)}` }); break;
     case "all":
       SND.all(); if (b && (m.cat === "URGENCY" || m.cat === "SAFETY")) priAlert(m, b, m.cat);
@@ -158,6 +160,7 @@ function cmdKick() { const b = selBoat(); if (!b) return needBoat(); if (!confir
 function cmdGroup() { dsc({ kind: "grp", group: "024712345", groupName: "FLOTILLA", cat: st.cat, wch: st.wch }); SND.call(); logE({ type: "TX DSC GROUP", ch: 70, from: ID().name, to: "FLOTILLA 024712345", txt: `${st.cat} · CH ${chName(st.wch)}`, tx: true }); }
 function cmdAll(cat) { dsc({ kind: "all", cat }); SND.all(); setTx(16); logE({ type: "TX DSC ALL", ch: 70, from: ID().name, to: "ALL SHIPS", txt: `${cat} · ${T("ora il messaggio a voce sul 16", "now the voice message on 16")}`, tx: true }); }
 function cmdAck(e) {
+  st.calls = (st.calls || []).filter(c => c.id !== e.id); up("alerts");
   const { to, wch, as } = e.ackable, marina = as === cfg.mmmsi;
   Online.api.dsc(Object.assign(marina ? { from: cfg.mmmsi, name: cfg.mname } : {}, { kind: "ack", to, wch })); SND.ack();
   e.ackable = null;
@@ -253,27 +256,32 @@ function printLog() {
 }
 
 /* scheda di valutazione: una pagina per allievo/radio, separata dal giornale */
-function printEval(which) {
+function printEval(which, save) {
   const boats = Object.values(st.boats).filter(b => !b.fake && (which === "all" || b.mmsi === which));
   if (!boats.length) return;
   let p = document.getElementById("cgprint"); if (!p) { p = document.createElement("div"); p.id = "cgprint"; document.body.appendChild(p); }
   const day = new Date().toISOString().slice(0, 10);
   p.innerHTML = boats.map(b => {
     const e = (st.ev && st.ev[b.mmsi]) || { c: {}, note: "" };
-    const mine = st.log.filter(x => x.from === b.name || x.to === b.name || x.from === b.mmsi).slice().reverse();
+    const mine = st.log.filter(x => x.from === b.name || x.to === b.name || x.from === b.mmsi);
     const n = v => EVAL().filter(([k]) => (e.c[k] || 0) === v).length;
     return `<section class="evs">
       <h1>${T("SCHEDA DI VALUTAZIONE", "EVALUATION SHEET")} · ${esc(b.name)} · MMSI ${esc(b.mmsi)}</h1>
       <p>${T("Stanza", "Room")} ${esc(cfg.room)} · ${day} · ${T("Stazione costiera", "Coast station")} ${esc(cfg.name)} ${esc(cfg.mmsi)} · ${T("tempo esercitazione", "exercise time")} ${tmr()}</p>
       <table><thead><tr><th>${T("Voce", "Item")}</th><th>${T("Che cosa si guarda", "What is checked")}</th><th style="width:60px">${T("Esito", "Result")}</th></tr></thead><tbody>
       ${EVAL().map(([k, l, d]) => `<tr><td><b>${l}</b></td><td>${esc(d)}</td><td style="text-align:center;font-size:15px">${MARK[e.c[k] || 0]}</td></tr>`).join("")}</tbody></table>
-      <p><b>✓ ${n(1)}</b> · <b>✗ ${n(2)}</b> · – ${n(0)}</p>
+      <p><b>✓ ${n(1)}</b> · <b>✗ ${n(2)}</b> · – ${n(0)} · ${T("messaggi nel giornale", "log entries")}: ${mine.length} (DSC ${mine.filter(x => /DSC/.test(x.type)).length} · ${T("voce", "voice")} ${mine.filter(x => /VOICE/.test(x.type) && x.type !== "VOICE SCRIPT").length})</p>
       <p><b>${T("Segnalazioni automatiche", "Automatic flags")}:</b> ${b.flags.length ? esc(b.flags.join(" · ")) : T("nessuna", "none")}</p>
       <p><b>${T("Note per il debriefing", "Debrief notes")}:</b><br>${e.note ? esc(e.note).replace(/\n/g, "<br>") : "&nbsp;"}</p>
-      ${mine.length ? `<h2>${T("Traffico radio di questa barca", "Radio traffic of this vessel")}</h2><table><thead><tr><th>UTC</th><th>CH</th><th>FROM</th><th>TO</th><th>TYPE</th><th>TEXT</th></tr></thead><tbody>
-      ${mine.map(x => `<tr class="${x.hot ? "hot" : ""}"><td>${esc(x.utc)}</td><td>${x.ch ? chName(+x.ch) : ""}</td><td>${esc(x.from)}</td><td>${esc(x.to || "")}</td><td>${esc(x.type)}</td><td>${esc(x.txt)}${x.warn ? " ⚠ " + esc(x.warn) : ""}</td></tr>`).join("")}</tbody></table>` : ""}
       <p class="sig">${T("Istruttore", "Instructor")} ____________________ &nbsp;&nbsp; ${T("Allievo", "Student")} ____________________</p>
     </section>`; }).join("");
+  if (save) {   // file HTML da tenere o mandare: si apre e si stampa da qualunque computer o telefono
+    const css = "body{font:12px/1.4 Arial,sans-serif;color:#000;margin:18mm}h1{font-size:16px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}.evs{break-after:page;page-break-after:always}.evs:last-child{break-after:auto;page-break-after:auto}.sig{margin-top:30px}";
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Evaluation ${esc(cfg.room)}</title><style>${css}</style></head><body>${p.innerHTML}</body></html>`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    a.download = `evaluation-${cfg.room}-${day}-${which === "all" ? "all" : boats[0].name.replace(/\W+/g, "_")}.html`; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); note(T("Scheda salvata: ", "Sheet saved: ") + a.download); return;
+  }
   document.body.classList.add("cgprinting"); window.print(); setTimeout(() => document.body.classList.remove("cgprinting"), 500);
 }
 
@@ -392,7 +400,7 @@ function drawTop() {
   $("#cclr").onclick = () => {
     if (!confirm(T("Cancellare giornale, allarmi e note delle barche e riportare tutte le radio degli allievi al canale 16 (allarmi spenti) per iniziare una nuova lezione? Se ti serve, salva prima il giornale.", "Clear the log, alerts and boat notes and reset every student radio (channel 16, alarms off) to start a new lesson? Save the log first if you need it."))) return;
     Online.api.ctl({ k: "reset" }); st.sil = null;
-    st.log = []; st.alerts = []; Object.keys(st.boats).forEach(k => { const b = st.boats[k]; if (!b.online) delete st.boats[k]; else { b.flags = []; b.status = "OK"; b.dpos = ""; } });
+    st.log = []; st.alerts = []; st.calls = []; Object.keys(st.boats).forEach(k => { const b = st.boats[k]; if (!b.online) delete st.boats[k]; else { b.flags = []; b.status = "OK"; b.dpos = ""; } });
     saveLog(); ["alerts", "boats", "chart", "log"].forEach(up);
   };
   $("#cexit").onclick = () => { Online.leave(); stop(); form(); };
@@ -417,6 +425,13 @@ function drawAlerts() {
       ${!pri && !a.closed && nextK && SCRIPT[nextK] ? `<p class="cgc-script"><small>${nextK === "voice" ? T("Dopo il DSC ACK, a voce sul 16 (PTT):", "After the DSC ACK, by voice on 16 (PTT):") : T("Poi a voce sul 16 (PTT):", "Then by voice on 16 (PTT):")}</small> ${esc(SCRIPT[nextK](a))}</p>` : ""}
       ${!pri && !a.closed && nextK === "dack" ? `<p class="cgc-script"><small>${T("Prossimo passo: premi DSC ACK, poi rispondi a voce sul 16:", "Next step: press DSC ACK, then reply by voice on 16:")}</small> ${esc(SCRIPT.voice(a))}</p>` : ""}
     </article>`; }).join("");
+  /* chiamate DSC individuali alla Coastguard o alla Marina: scheda in evidenza con il tasto ACK */
+  const calls = (st.calls || []).filter(c => { const e = st.log.find(x => x.id === c.id); return e && e.ackable; });
+  el.insertAdjacentHTML("afterbegin", calls.map(c => `<article class="cgc-al call"><div class="cgc-alh"><b>📞 DSC CALL · ${esc(c.name)} → ${esc(c.to)}</b> <span>${esc(c.from)} · ${esc(c.cat)} · WORK CH ${chName(+c.wch)} · ${esc(c.t)} UTC</span></div>
+    <div class="cgc-row"><button class="cgc-btn g" data-cack="${c.id}">ACK · ABLE CH ${chName(+c.wch)}</button><button class="cgc-btn ghost" data-cx="${c.id}">${T("Ignora", "Dismiss")}</button>
+    <span class="small mute">${T("Dopo l'ACK la radio della console passa al CH", "After the ACK the console radio moves to CH")} ${chName(+c.wch)}: ${T("parla col PTT", "talk with the PTT")}.</span></div></article>`).join(""));
+  el.querySelectorAll("[data-cack]").forEach(b => b.onclick = () => { const e = st.log.find(x => x.id === +b.dataset.cack); if (e && e.ackable) cmdAck(e); up("log"); });
+  el.querySelectorAll("[data-cx]").forEach(b => b.onclick = () => { st.calls = st.calls.filter(c => c.id !== +b.dataset.cx); up("alerts"); });
   el.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { const [i, k] = b.dataset.step.split(":"); step(+i, k); });
 }
 
@@ -638,10 +653,11 @@ function drawEval() {
       <td class="nw">${[1, 2, 0].map(v => `<button class="cgc-mark m${v} ${(e.c[k] || 0) === v ? "on" : ""}" data-ev="${k}:${v}">${MARK[v]}</button>`).join("")}</td></tr>`).join("")}</tbody></table>
     <p class="small"><b>${T("Segnalazioni automatiche", "Automatic flags")}:</b> ${cur.flags.length ? esc(cur.flags.join(" · ")) : T("nessuna", "none")}</p>
     <label class="small mute">${T("Note per il debriefing", "Debrief notes")}<textarea id="evnote" rows="3">${esc(e.note)}</textarea></label>
-    <div class="cgc-row"><button class="cgc-btn" id="evpr">🖨 ${T("Stampa la scheda di", "Print the sheet of")} ${esc(cur.name)}</button><button class="cgc-btn ghost" id="evpra">🖨 ${T("Tutte le schede (una pagina per barca)", "All sheets (one page per vessel)")}</button></div>
-    <p class="small mute">${T("Ogni scheda si stampa da sola, con il traffico radio di quella barca. La valutazione resta anche nel giornale salvato.", "Each sheet prints on its own, with that vessel's radio traffic. The evaluation also stays in the saved log.")}</p>`;
+    <div class="cgc-row"><button class="cgc-btn" id="evpr">🖨 ${T("Stampa la scheda di", "Print the sheet of")} ${esc(cur.name)}</button><button class="cgc-btn" id="evsv">⬇ ${T("Salva la scheda di", "Save the sheet of")} ${esc(cur.name)}</button></div>
+    <div class="cgc-row"><button class="cgc-btn ghost" id="evpra">🖨 ${T("Stampa tutte (una pagina per barca)", "Print all (one page per vessel)")}</button><button class="cgc-btn ghost" id="evsva">⬇ ${T("Salva tutte", "Save all")}</button></div>
+    <p class="small mute">${T("Una pagina sola per barca, senza il giornale radio. «Salva» crea un file che si apre e si stampa da qualunque computer o telefono; dalla stampa puoi anche scegliere «Salva come PDF».", "One page per vessel, without the radio log. «Save» makes a file that opens and prints on any computer or phone; in the print dialog you can also choose «Save as PDF».")}</p>`;
   el.querySelectorAll("[data-evs]").forEach(b => b.onclick = () => { st.evSel = b.dataset.evs; up("eval"); });
-  $("#evpr").onclick = () => printEval(cur.mmsi); $("#evpra").onclick = () => printEval("all");
+  $("#evpr").onclick = () => printEval(cur.mmsi); $("#evpra").onclick = () => printEval("all"); $("#evsv").onclick = () => printEval(cur.mmsi, true); $("#evsva").onclick = () => printEval("all", true);
   el.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => { const [k, v] = b.dataset.ev.split(":"); e.c[k] = +v; saveJ(evKey(), st.ev); up("eval"); });
   $("#evnote").oninput = ev => { e.note = ev.target.value; clearTimeout(st.evT); st.evT = setTimeout(() => saveJ(evKey(), st.ev), 500); };
 }
