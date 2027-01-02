@@ -316,10 +316,15 @@ function link(fromPos, pw) {
   const lat = (a[0] + b[0]) / 120 * Math.PI / 180;
   let nm = Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(lat)); const remote = nm > REMOTE; if (remote) nm = REMOTE_NM;
   const range = RANGE[pw === 1 ? 1 : 25];
-  return { voice: nm > range ? 0 : Math.max(1, Math.min(9, Math.round(9 - 8 * nm / range))), dsc: nm <= range * 1.5, nm, remote };
+  /* fino a metà della portata il segnale è pieno (9), poi cala fino al limite */
+  const h = range / 2, voice = nm > range ? 0 : nm <= h ? 9 : Math.max(1, Math.round(9 - 8 * (nm - h) / h));
+  return { voice, dsc: nm <= range * 1.5, nm, remote };
 }
 const power = () => s && s.hi ? 25 : 1;
-function fakePos(n) { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 997; return [`50°${pad(40 + h % 9)}.${h % 10}N`, `001°${pad(h % 20)}.${(h >> 2) % 10}W`]; }
+/* posizione simulata in base al nome: tutte le barche della classe nel Solent centrale, entro circa 4 NM l'una dall'altra,
+   così si sentono anche a 1 W come in una vera esercitazione di flottiglia */
+function fakePos(n) { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 997; const la = 450 + h % 30, lo = 150 + (h >> 2) % 50;
+  return [`50°${pad(Math.floor(la / 10))}.${la % 10}N`, `001°${pad(Math.floor(lo / 10))}.${lo % 10}W`]; }
 function startEdit(dir) { s.edit = { dir, step:"name", buf:["A"], pos:0, name:"" }; s.menu = null; }
 function editKey(k) {
   const e = s.edit, set = e.step === "name" ? ABC : NUM, max = e.step === "name" ? 10 : 9;
@@ -652,6 +657,7 @@ function netIn(m) {
     case "posreq": { const [la, lo] = myPos(); net.dsc({ kind:"pos", to:m.from, pos:la + " " + lo }); s.msg = "POS SENT → " + nm; addLog("RX POS REQ " + nm); break; }
     case "pos": SND.ack(); s.msg = `POS ${nm}: ${m.pos} · UT ${s.utc}`; addLog("RX POS " + nm); break;
     case "all":
+      if (m.cat === "DISTRESS RELAY" && m.about === meM) { SND.ack(); s.msg = `DISTRESS RELAY OF YOUR ALERT BY ${nm}`; addLog("RX DISTRESS RELAY (OWN) " + nm); break; }   // il proprio soccorso ritrasmesso: niente allarme
       if (m.cat === "DISTRESS RELAY") {
         const who = m.aboutName || m.about || "?";
         s.rxDistress = { from:m.about || m.from, name:who, nature:m.nature, pos:m.pos, relay:true }; startRxAlarm();
@@ -697,7 +703,8 @@ function classCtl(m, meM, nm) {
   if (!net || !net.isCoast || !net.isCoast(m.from)) return;
   if (m.k === "seelonce") {
     if (m.on) { cls.sil = { about:m.about, name:m.aboutName || m.about }; if (s.on) { s.msg = `SEELONCE MAYDAY · ${nm}`; addLog("RX SEELONCE MAYDAY " + nm); } }
-    else { cls.sil = null; if (s.on) { s.msg = `SEELONCE FEENEE · ${nm} · NORMAL TRAFFIC`; addLog("RX SEELONCE FEENEE " + nm); } }
+    else { cls.sil = null; if (s.rxDistress && (!m.about || s.rxDistress.from === m.about)) { s.rxDistress = null; stopRxAlarm(); }   // soccorso finito: l'allarme ricevuto si spegne
+      if (s.on) { s.msg = `SEELONCE FEENEE · ${nm} · NORMAL TRAFFIC`; addLog("RX SEELONCE FEENEE " + nm); } }
   } else if (m.k === "mute" && m.to === meM) {
     cls.muted = !!m.on; if (m.on && s.tx) { s.tx = false; net.stopRec(true); }
     s.msg = m.on ? "TX INHIBITED BY COAST STATION" : "TX ENABLED"; addLog(s.msg);

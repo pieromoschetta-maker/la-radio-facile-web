@@ -42,6 +42,7 @@ const SND = { alarm: () => tones(rep([[2100, .25], [1300, .25]], 6)), call: () =
 const fakeOf = () => st.as.startsWith("fake:") && st.boats[st.as.slice(5)];
 const ID = () => { const f = fakeOf(); return f ? { name: f.name, mmsi: f.mmsi } : st.as === "marina" ? { name: cfg.mname, mmsi: cfg.mmmsi } : { name: cfg.name, mmsi: cfg.mmsi }; };
 const idExtra = () => { const f = fakeOf(); return f ? { from: f.mmsi, name: f.name, pos: f.pos, pw: 25 } : st.as === "marina" ? { from: cfg.mmmsi, name: cfg.mname } : {}; };
+const CG_VER = 36;   // da aggiornare insieme a sw.js
 const mine = mmsi => mmsi === cfg.mmsi || mmsi === cfg.mmmsi;
 const idName = mmsi => mmsi === cfg.mmmsi ? cfg.mname : cfg.name;
 const isCoast = mmsi => /^00/.test(String(mmsi || ""));
@@ -275,14 +276,22 @@ function printEval(which, save) {
       <p><b>${T("Note per il debriefing", "Debrief notes")}:</b><br>${e.note ? esc(e.note).replace(/\n/g, "<br>") : "&nbsp;"}</p>
       <p class="sig">${T("Istruttore", "Instructor")} ____________________ &nbsp;&nbsp; ${T("Allievo", "Student")} ____________________</p>
     </section>`; }).join("");
-  if (save) {   // file HTML da tenere o mandare: si apre e si stampa da qualunque computer o telefono
-    const css = "body{font:12px/1.4 Arial,sans-serif;color:#000;margin:18mm}h1{font-size:16px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}.evs{break-after:page;page-break-after:always}.evs:last-child{break-after:auto;page-break-after:auto}.sig{margin-top:30px}";
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Evaluation ${esc(cfg.room)}</title><style>${css}</style></head><body>${p.innerHTML}</body></html>`;
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    a.download = `evaluation-${cfg.room}-${day}-${which === "all" ? "all" : boats[0].name.replace(/\W+/g, "_")}.html`; document.body.appendChild(a); a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); note(T("Scheda salvata: ", "Sheet saved: ") + a.download); return;
+  /* la scheda si apre in una pagina a parte (una pagina A4 per barca): da lì si stampa o si salva in PDF,
+     così nella stampa non finisce mai il resto della console né il giornale */
+  const css = "body{font:12px/1.4 Arial,sans-serif;color:#000;margin:0}@page{size:A4;margin:14mm}h1{font-size:16px;margin:0 0 6px}table{width:100%;border-collapse:collapse;margin:8px 0}td,th{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}.evs{break-after:page;page-break-after:always}.evs:last-child{break-after:auto;page-break-after:auto}.sig{margin-top:30px}.bar{font:14px Arial;background:#0b4f6c;color:#fff;padding:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bar button{font:600 14px Arial;padding:8px 14px;border-radius:8px;border:0;cursor:pointer}@media print{.bar{display:none}}@media screen{.evs{max-width:190mm;margin:16px auto;padding:14mm;box-shadow:0 0 0 1px #ccc}}";
+  const name = `evaluation-${cfg.room}-${day}-${which === "all" ? "all" : boats[0].name.replace(/\W+/g, "_")}`;
+  const sheets = p.innerHTML; p.innerHTML = "";
+  const file = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title><style>${css}</style></head><body>${sheets}</body></html>`;
+  const bar = `<div class="bar"><b>${boats.length} ${T(boats.length > 1 ? "schede" : "scheda", boats.length > 1 ? "sheets" : "sheet")}</b><button onclick="print()">🖨 ${T("Stampa / Salva PDF", "Print / Save PDF")}</button><span>${T("Nella finestra di stampa scegli «Salva come PDF» per tenere il file.", "In the print dialog choose «Save as PDF» to keep the file.")}</span></div>`;
+  if (save) {
+    const blob = new Blob([file], { type: "text/html" }), fname = name + ".html";
+    try { const f = new File([blob], fname, { type: "text/html" }); if (navigator.canShare && navigator.canShare({ files: [f] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { navigator.share({ files: [f], title: fname }).catch(() => {}); return; } } catch (e) {}
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); note(T("Scheda salvata nei Download: ", "Sheet saved in Downloads: ") + fname); return;
   }
-  document.body.classList.add("cgprinting"); window.print(); setTimeout(() => document.body.classList.remove("cgprinting"), 500);
+  const w = window.open("", "_blank");
+  if (w && w.document) { w.document.open(); w.document.write(file.replace("<body>", "<body>" + bar)); w.document.close(); setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400); return; }
+  p.innerHTML = sheets; document.body.classList.add("cgprinting"); window.print(); setTimeout(() => { document.body.classList.remove("cgprinting"); p.innerHTML = ""; }, 1500);
 }
 
 /* ---- modulo d'ingresso ---- */
@@ -387,7 +396,7 @@ function drawTop() {
     <div class="cgc-tools">
       <span class="cgc-timer">⏱ <b id="tmr">${tmr()}</b> <button class="cgc-chip" id="tgo" aria-label="timer">${st.timer.run ? "■" : "▶"}</button><button class="cgc-chip" id="tz" aria-label="reset timer">↺</button></span>
       <button class="cgc-btn" id="cexp">⬇ ${T("Salva giornale", "Save log")}</button>
-      <button class="cgc-btn" id="cprn">🖨 ${T("Stampa", "Print")}</button>
+      <button class="cgc-btn" id="cprn">🖨 ${T("Stampa", "Print")}</button><span class="small mute" title="${T("Versione della console", "Console version")}">v${CG_VER}</span>
       <button class="cgc-btn" id="cclr">${T("Nuova lezione", "New lesson")}</button>
       <button class="cgc-btn ghost" id="cexit">${T("Esci", "Exit")}</button>
     </div>
